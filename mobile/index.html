@@ -354,6 +354,18 @@
   .kx-del { border: none; background: none; color: #b5483a; cursor: pointer; padding: 6px; }
   .kx-del svg { width: 18px; height: 18px; }
   @media (min-width: 900px) { .kx-rail { width: 120px; } .kx-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; padding: 18px; } }
+  .recipe-table tr.stage-row td { padding: 16px 8px 8px; border-bottom: 1px solid var(--border); background: none !important; }
+  .recipe-table tr.stage-row:first-child td { padding-top: 6px; }
+  .st-name { font-weight: 700; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+  .st-temp { margin-left: 10px; display: inline-block; padding: 2px 9px; border-radius: 999px; background: #eef4fb; color: #2f5f8f; font-weight: 700; font-size: 12px; }
+  .st-sub { float: right; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .st-temp-in { margin-left: 12px; font-size: 12.5px; color: var(--muted); }
+  .recipe-table .st-temp-in input { display: inline-block; width: 72px !important; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; text-align: right; margin: 0 3px; font-size: 13px; }
+  .st-temp-in { display: inline-flex; align-items: center; }
+  tr.stage-add td { padding: 2px 8px 6px; border-bottom: none; }
+  .m-stage { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px; font-weight: 700; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+  .m-stage .st-temp { margin-left: auto; font-size: 13px; letter-spacing: 0; }
+  .m-stage + .m-recipe thead { display: none; }
   .filter-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
   .filter-sel { -webkit-appearance: none; appearance: none; min-width: 200px; font: 600 15px Inter, sans-serif; color: var(--ink); cursor: pointer;
     background: #fff;
@@ -3185,7 +3197,9 @@ async function viewRecipeDetail() {
                          : api(`/batch-recipes/${S.recipeId}`)]);
   S.ingredients = ings; S.recipe = r;
   if (S.recipeEdit) {
-    S.rlines = r.lines.length ? r.lines.map(l => ({ name: l.name, grams: l.grams })) : [{ name: "", grams: "" }, { name: "", grams: "" }, { name: "", grams: "" }];
+    S.rlines = r.lines.length ? r.lines.map(l => ({ name: l.name, grams: l.grams, stage: l.stage || "initial" }))
+      : [1, 2, 3].map(() => ({ name: "", grams: "", stage: "initial" }));
+    S.rtemp = r.prechurn_temp ?? "";
     return drawRecipeEditor();
   }
   $("#view").innerHTML = `
@@ -3201,8 +3215,11 @@ async function viewRecipeDetail() {
     </div>
     <div class="table-wrap"><table class="recipe-table">
       <thead><tr><th class="num" style="width:36px">#</th><th>Ingredient</th><th class="num">Weight (g)</th><th class="num">W%</th><th class="num">Cost</th></tr></thead>
-      <tbody>${r.lines.map((l, i) => `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td><td class="num" data-g="${l.grams}">${grams(l.grams)}</td><td class="num">${pct(l.pct)}</td>
-          <td class="num" ${l.cost !== null ? `data-c="${l.cost}"` : ""}>${l.cost !== null ? money(l.cost) : `<span class="small muted" title="${l.material_id ? "the linked material has no price or no gram unit yet" : "not linked to a material"}">—</span>`}</td></tr>`).join("")
+      <tbody>${STAGES.map(([st, label]) => { const ls = r.lines.filter(l => (l.stage || "initial") === st); if (!ls.length) return "";
+          return `<tr class="stage-row"><td colspan="5"><span class="st-name">${label}</span>${st === "prechurn" && r.prechurn_temp !== null ? `<span class="st-temp">${tempLabel(r.prechurn_temp)}</span>` : ""}
+              <span class="st-sub" data-g="${r.stage_grams ? r.stage_grams[st] : 0}" data-unit=" g"></span></td></tr>`
+          + ls.map((l, i) => `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td><td class="num" data-g="${l.grams}">${grams(l.grams)}</td><td class="num">${pct(l.pct)}</td>
+          <td class="num" ${l.cost !== null ? `data-c="${l.cost}"` : ""}>${l.cost !== null ? money(l.cost) : `<span class="small muted" title="${l.material_id ? "the linked material has no price or no gram unit yet" : "not linked to a material"}">—</span>`}</td></tr>`).join(""); }).join("")
         || `<tr><td colspan="5" class="empty">No ingredients yet — tap Edit.</td></tr>`}</tbody>
       <tfoot><tr class="tot"><td></td><td><b>Total</b></td><td class="num"><b data-g="${r.total_grams}">${grams(r.total_grams)} g</b></td><td class="num"><b>100%</b></td><td class="num"><b data-c="${r.batch_cost}">${money(r.batch_cost)}</b></td></tr></tfoot>
     </table></div>
@@ -3234,13 +3251,19 @@ async function pickMRecipe(v) { S.mRecipe = Number(v); try { localStorage.setIte
 async function drawMRecipe(id) {
   const r = await api(`/batch-recipes/${id}`), box = $("#mRecipeBody"); if (!box) return;
   // (weights are filled in by applyMult so they follow the multiplier)
-  box.innerHTML = `<table class="recipe-table m-recipe"><thead><tr><th>Ingredient</th><th class="num m-w">Weight</th></tr></thead>
-    <tbody>${r.lines.map(l => `<tr><td><div class="ing-scroll">${esc((l.brand ? l.brand + " " : "") + l.name)}</div></td><td class="num" data-g="${l.grams}" data-unit=" g"></td></tr>`).join("")
-      || `<tr><td colspan="2" class="empty">No ingredients yet.</td></tr>`}</tbody>
-    </table><div class="m-total"><span>Total</span><span data-g="${r.total_grams}" data-unit=" g"></span></div>
-    ${r.notes ? `<p class="small muted" style="margin:6px 0 4px">📝 ${esc(r.notes)}</p>` : ""}`;
+  const shown = ["initial", "prechurn"], total = shown.reduce((s, st) => s + ((r.stage_grams || {})[st] || 0), 0);
+  box.innerHTML = shown.map(st => { const ls = r.lines.filter(l => (l.stage || "initial") === st); if (!ls.length) return "";
+      const label = STAGES.find(x => x[0] === st)[1];
+      return `<div class="m-stage"><span>${label}</span>${st === "prechurn" && r.prechurn_temp !== null ? `<span class="st-temp">${tempLabel(r.prechurn_temp)}</span>` : ""}</div>
+      <table class="recipe-table m-recipe"><thead><tr><th>Ingredient</th><th class="num m-w">Weight</th></tr></thead>
+      <tbody>${ls.map(l => `<tr><td><div class="ing-scroll">${esc((l.brand ? l.brand + " " : "") + l.name)}</div></td><td class="num" data-g="${l.grams}" data-unit=" g"></td></tr>`).join("")}</tbody></table>`; }).join("")
+    || `<div class="empty">No ingredients yet.</div>`;
+  box.innerHTML += `<div class="m-total"><span>Total</span><span data-g="${total}" data-unit=" g"></span></div>`
+    + (r.notes ? `<p class="small muted" style="margin:6px 0 4px">📝 ${esc(r.notes)}</p>` : "");
   applyMult(S.recipeMult || 1);
 }
+const STAGES = [["prep", "Ingredient Prep"], ["initial", "Initial Mixture"], ["prechurn", "Pre-Churn"], ["mixins", "Mix-ins"]];
+const tempLabel = t => `${Number(t).toLocaleString(undefined, { maximumFractionDigits: 1 })}°C`;
 // Recipe weights: always 2 decimals so the column lines up (1,803.63 / 36.50 / 0.25).
 const fixed2 = n => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Show the batch scaled up/down (view only — the saved recipe stays at its base size).
@@ -3265,7 +3288,6 @@ function drawRecipeEditor() {
         <tbody id="rlBody"></tbody>
         <tfoot><tr class="tot"><td></td><td><b>Total</b></td><td class="num"><b id="rlTotG"></b></td><td class="num"><b>100%</b></td><td class="num"><b id="rlTotC"></b></td><td></td></tr></tfoot>
       </table></div>
-      <button type="button" class="add-link" onclick="S.rlines.push({ name: '', grams: '' }); drawRecipeLines(true)">+ add ingredient</button>
       <div class="form-error" id="recipeErr"></div>
       <div class="row edit-actions">
         ${r.id ? `<button type="button" class="icon-btn danger" title="Remove this recipe" onclick="removeRecipe()">${ICON_TRASH}</button>` : ""}
@@ -3274,33 +3296,48 @@ function drawRecipeEditor() {
   drawRecipeLines();
 }
 function ingByName(n) { const k = (n || "").trim().toLowerCase(); return S.ingredients.find(i => i.name.toLowerCase() === k); }
-function drawRecipeLines(focusLast = false) {
+function drawRecipeLines(focusIdx = null) {
   const body = $("#rlBody"); if (!body) return;
-  body.innerHTML = S.rlines.map((l, i) => `<tr data-i="${i}">
-      <td><div class="ord-wrap"><button type="button" class="ord" onclick="moveLine(${i}, -1)" ${i === 0 ? "disabled" : ""} aria-label="Move up">▲</button>
-          <button type="button" class="ord" onclick="moveLine(${i}, 1)" ${i === S.rlines.length - 1 ? "disabled" : ""} aria-label="Move down">▼</button></div></td>
+  body.innerHTML = STAGES.map(([st, label]) => {
+    const idx = S.rlines.map((l, i) => l.stage === st ? i : -1).filter(i => i >= 0);
+    return `<tr class="stage-row"><td colspan="6"><span class="st-name">${label}</span>
+        ${st === "prechurn" ? `<label class="st-temp-in">Temp <input type="number" step="any" inputmode="decimal" value="${S.rtemp ?? ""}" placeholder="—" oninput="S.rtemp=this.value"> °C</label>` : ""}
+        <span class="st-sub" id="stSub_${st}"></span></td></tr>`
+      + idx.map((i, k) => { const l = S.rlines[i]; return `<tr data-i="${i}">
+      <td><div class="ord-wrap"><button type="button" class="ord" onclick="moveLine(${i}, -1)" ${k === 0 ? "disabled" : ""} aria-label="Move up">▲</button>
+          <button type="button" class="ord" onclick="moveLine(${i}, 1)" ${k === idx.length - 1 ? "disabled" : ""} aria-label="Move down">▼</button></div></td>
       <td><input list="ingList" value="${esc(l.name)}" placeholder="Ingredient" oninput="S.rlines[${i}].name=this.value; recipeTotals()"></td>
       <td><input type="number" step="any" min="0" inputmode="decimal" class="num" value="${l.grams}" placeholder="0" oninput="S.rlines[${i}].grams=this.value; recipeTotals()"></td>
       <td class="num rl-pct"></td><td class="num rl-cost"></td>
-      <td><button type="button" class="rm" title="Remove" onclick="S.rlines.splice(${i},1); drawRecipeLines()">×</button></td></tr>`).join("");
+      <td><button type="button" class="rm" title="Remove" onclick="S.rlines.splice(${i},1); drawRecipeLines()">×</button></td></tr>`; }).join("")
+      + `<tr class="stage-add"><td></td><td colspan="5"><button type="button" class="add-link" onclick="addStageLine('${st}')">+ add to ${label}</button></td></tr>`;
+  }).join("");
   recipeTotals();
-  if (focusLast) { const ins = $$("#rlBody tr:last-child input"); if (ins[0]) ins[0].focus(); }
+  if (focusIdx !== null) { const ins = $$(`#rlBody tr[data-i="${focusIdx}"] input`); if (ins[0]) ins[0].focus(); }
+}
+function addStageLine(st) {
+  // insert after the last line of that stage so the array stays in stage order
+  let at = -1; S.rlines.forEach((l, i) => { if (STAGES.findIndex(x => x[0] === l.stage) <= STAGES.findIndex(x => x[0] === st)) at = i; });
+  S.rlines.splice(at + 1, 0, { name: "", grams: "", stage: st }); drawRecipeLines(at + 1);
 }
 function moveLine(i, d) {
-  const j = i + d; if (j < 0 || j >= S.rlines.length) return;
+  const st = S.rlines[i].stage, idx = S.rlines.map((l, k) => l.stage === st ? k : -1).filter(k => k >= 0);
+  const p = idx.indexOf(i), j = idx[p + d]; if (j === undefined) return;
   [S.rlines[i], S.rlines[j]] = [S.rlines[j], S.rlines[i]]; drawRecipeLines();
   const row = $(`#rlBody tr[data-i="${j}"]`); if (row) { row.classList.add("moved"); setTimeout(() => row.classList.remove("moved"), 500); }
 }
 function recipeTotals() {
-  const tot = S.rlines.reduce((s, l) => s + Number(l.grams || 0), 0);
+  const sub = {}; STAGES.forEach(([st]) => sub[st] = S.rlines.filter(l => l.stage === st).reduce((s, l) => s + Number(l.grams || 0), 0));
+  const tot = sub.initial + sub.prechurn + sub.mixins;
   let cost = 0;
-  $$("#rlBody tr").forEach(tr => {
-    const l = S.rlines[Number(tr.dataset.i)], g = Number(l.grams || 0), ing = ingByName(l.name);
-    $(".rl-pct", tr).textContent = tot ? pct(g / tot * 100) : "—";
+  $$("#rlBody tr[data-i]").forEach(tr => {
+    const l = S.rlines[Number(tr.dataset.i)], g = Number(l.grams || 0), ing = ingByName(l.name), base = l.stage === "prep" ? sub.prep : tot;
+    $(".rl-pct", tr).textContent = base ? pct(g / base * 100) : "—";
     const c = ing && ing.cost_per_g !== null ? g * ing.cost_per_g : null;
-    if (c !== null) cost += c;
+    if (c !== null && l.stage !== "prep") cost += c;
     $(".rl-cost", tr).innerHTML = !l.name.trim() ? "" : !ing ? `<span class="badge b-blue">new</span>` : c !== null ? money(c) : `<span class="small muted">—</span>`;
   });
+  STAGES.forEach(([st]) => { const el = $("#stSub_" + st); if (el) el.textContent = sub[st] ? grams(sub[st]) + " g" : ""; });
   $("#rlTotG").textContent = grams(tot) + " g"; $("#rlTotC").textContent = money(cost);
 }
 async function saveRecipe(e) {
@@ -3308,10 +3345,11 @@ async function saveRecipe(e) {
   const f = e.target, err = $("#recipeErr"), btn = $("#recipeSave"); err.textContent = "";
   const lines = S.rlines.filter(l => l.name.trim() || l.grams !== "");
   const bad = lines.find(l => !l.name.trim()); if (bad) { err.textContent = "Every line with grams needs an ingredient."; return; }
-  const names = lines.map(l => l.name.trim().toLowerCase());
-  if (new Set(names).size !== names.length) { err.textContent = "The same ingredient is listed twice."; return; }
-  const body = { name: f.name.value, notes: f.notes.value,
-    lines: lines.map(l => { const ing = ingByName(l.name); return ing ? { ingredient_id: ing.id, grams: Number(l.grams || 0) } : { ingredient_name: l.name.trim(), grams: Number(l.grams || 0) }; }) };
+  const names = lines.map(l => l.stage + "|" + l.name.trim().toLowerCase());
+  if (new Set(names).size !== names.length) { err.textContent = "The same ingredient is listed twice in one stage."; return; }
+  const body = { name: f.name.value, notes: f.notes.value, prechurn_temp: S.rtemp === "" || S.rtemp === null ? null : Number(S.rtemp),
+    lines: lines.map(l => { const ing = ingByName(l.name), g = Number(l.grams || 0);
+      return ing ? { stage: l.stage, ingredient_id: ing.id, grams: g } : { stage: l.stage, ingredient_name: l.name.trim(), grams: g }; }) };
   btn.disabled = true; btn.textContent = "Saving…";
   try {
     const r = await api(S.recipe.id ? `/batch-recipes/${S.recipe.id}` : "/batch-recipes", { method: S.recipe.id ? "PUT" : "POST", body });

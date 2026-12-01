@@ -539,3 +539,7 @@ END $$;
 UPDATE items i SET variant = i.category
  WHERE i.category IN ('Mini', 'Pint', 'Cake') AND i.variant <> i.category
    AND NOT EXISTS (SELECT 1 FROM items x WHERE x.id <> i.id AND x.name = i.name AND (x.variant = i.category OR x.category = i.category));
+
+-- v16: recipe stages (Ingredient Prep / Initial Mixture / Pre-Churn / Mix-ins) + pre-churn temperature
+ALTER TABLE batch_recipe_lines ADD COLUMN IF NOT EXISTS stage TEXT NOT NULL DEFAULT 'initial';
+ALTER TABLE batch_recipes ADD COLUMN IF NOT EXISTS prechurn_temp NUMERIC(5,1);

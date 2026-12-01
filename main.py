@@ -2200,7 +2200,11 @@ def delete_ingredient(ing_id: int):
 
 
 # Batch recipes — grams per ingredient for one batch, in your own order.
+RECIPE_STAGES = ("prep", "initial", "prechurn", "mixins")   # Ingredient Prep → Initial Mixture → Pre-Churn → Mix-ins
+
+
 class BatchLineIn(BaseModel):
+    stage: str = "initial"
     ingredient_id: Optional[int] = None
     ingredient_name: str = ""          # a new name creates the ingredient on save
     grams: float = Field(ge=0)
@@ -2209,6 +2213,7 @@ class BatchLineIn(BaseModel):
 class BatchRecipeIn(BaseModel):
     name: str
     notes: str = ""
+    prechurn_temp: Optional[float] = None
     lines: List[BatchLineIn] = []
 
 
@@ -2219,19 +2224,31 @@ def recipe_detail(cur, recipe_id: int) -> dict:
         raise HTTPException(404, "Recipe not found.")
     cur.execute(INGREDIENT_SQL.replace("FROM recipe_ingredients ri",
         "FROM batch_recipe_lines bl JOIN recipe_ingredients ri ON ri.id = bl.ingredient_id").replace(
-        "SELECT ri.id,", "SELECT bl.id AS line_id, bl.grams, bl.position, ri.id AS ingredient_id, ri.id,")
-        + " WHERE bl.recipe_id = %s ORDER BY bl.position, bl.id;", (recipe_id,))
-    lines = [ingredient_out(x) for x in cur.fetchall()]
-    total = sum(l["grams"] for l in lines)
+        "SELECT ri.id,", "SELECT bl.id AS line_id, bl.grams, bl.position, bl.stage, ri.id AS ingredient_id, ri.id,")
+        + """ WHERE bl.recipe_id = %s ORDER BY CASE bl.stage WHEN 'prep' THEN 0 WHEN 'initial' THEN 1 WHEN 'prechurn' THEN 2 ELSE 3 END,
+               bl.position, bl.id;""", (recipe_id,))
+    rows = cur.fetchall()
+    lines = []
+    for x in rows:
+        l = ingredient_out(x); l["stage"] = x["stage"]; lines.append(l)
+    # Ingredient Prep makes an ingredient used later (e.g. brown butter), so it isn't counted in the batch
+    # weight or cost — that would count it twice. Its % is of the prep itself.
+    stage_g = {st: sum(l["grams"] for l in lines if l["stage"] == st) for st in RECIPE_STAGES}
+    total = sum(g for st, g in stage_g.items() if st != "prep")
     cost, missing = 0.0, 0
     for l in lines:
-        l["pct"] = round(l["grams"] / total * 100, 3) if total else 0
+        base = stage_g["prep"] if l["stage"] == "prep" else total
+        l["pct"] = round(l["grams"] / base * 100, 3) if base else 0
         l["cost"] = round(l["grams"] * l["cost_per_g"], 2) if l["cost_per_g"] is not None else None
+        if l["stage"] == "prep":
+            continue
         if l["cost"] is None:
             missing += 1
         else:
             cost += l["cost"]
+    r["prechurn_temp"] = float(r["prechurn_temp"]) if r.get("prechurn_temp") is not None else None
     r.update({"lines": lines, "total_grams": round(total, 3), "batch_cost": round(cost, 2), "missing_costs": missing,
+              "stage_grams": {k: round(v, 3) for k, v in stage_g.items()},
               "cost_per_kg": round(cost / total * 1000, 2) if total else None})
     return r
 
@@ -2251,8 +2268,8 @@ def save_lines(cur, recipe_id: int, lines: List[BatchLineIn]):
             else:
                 cur.execute("INSERT INTO recipe_ingredients (name) VALUES (%s) RETURNING id;", (name,))
                 ing = cur.fetchone()["id"]
-        cur.execute("INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position) VALUES (%s, %s, %s, %s);",
-                    (recipe_id, ing, l.grams, pos))
+        cur.execute("INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage) VALUES (%s, %s, %s, %s, %s);",
+                    (recipe_id, ing, l.grams, pos, l.stage if l.stage in RECIPE_STAGES else "initial"))
 
 
 @api.get("/batch-recipes")
@@ -2280,7 +2297,8 @@ def create_batch_recipe(p: BatchRecipeIn):
     if not p.name.strip():
         raise HTTPException(400, "Give the recipe a name.")
     with db() as conn, conn.cursor() as cur:
-        cur.execute("INSERT INTO batch_recipes (name, notes) VALUES (%s, %s) RETURNING id;", (p.name.strip(), p.notes.strip()))
+        cur.execute("INSERT INTO batch_recipes (name, notes, prechurn_temp) VALUES (%s, %s, %s) RETURNING id;",
+                    (p.name.strip(), p.notes.strip(), p.prechurn_temp))
         rid = cur.fetchone()["id"]
         save_lines(cur, rid, p.lines)
         return recipe_detail(cur, rid)
@@ -2291,8 +2309,8 @@ def update_batch_recipe(recipe_id: int, p: BatchRecipeIn):
     if not p.name.strip():
         raise HTTPException(400, "Give the recipe a name.")
     with db() as conn, conn.cursor() as cur:
-        cur.execute("UPDATE batch_recipes SET name = %s, notes = %s, updated_at = now() WHERE id = %s RETURNING id;",
-                    (p.name.strip(), p.notes.strip(), recipe_id))
+        cur.execute("UPDATE batch_recipes SET name = %s, notes = %s, prechurn_temp = %s, updated_at = now() WHERE id = %s RETURNING id;",
+                    (p.name.strip(), p.notes.strip(), p.prechurn_temp, recipe_id))
         if not cur.fetchone():
             raise HTTPException(404, "Recipe not found.")
         save_lines(cur, recipe_id, p.lines)
@@ -2303,10 +2321,11 @@ def update_batch_recipe(recipe_id: int, p: BatchRecipeIn):
 def duplicate_batch_recipe(recipe_id: int):
     with db() as conn, conn.cursor() as cur:
         src = recipe_detail(cur, recipe_id)
-        cur.execute("INSERT INTO batch_recipes (name, notes) VALUES (%s, %s) RETURNING id;", (src["name"] + " (copy)", src["notes"]))
+        cur.execute("INSERT INTO batch_recipes (name, notes, prechurn_temp) VALUES (%s, %s, %s) RETURNING id;",
+                    (src["name"] + " (copy)", src["notes"], src["prechurn_temp"]))
         rid = cur.fetchone()["id"]
-        cur.execute("""INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position)
-                       SELECT %s, ingredient_id, grams, position FROM batch_recipe_lines WHERE recipe_id = %s;""", (rid, recipe_id))
+        cur.execute("""INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage)
+                       SELECT %s, ingredient_id, grams, position, stage FROM batch_recipe_lines WHERE recipe_id = %s;""", (rid, recipe_id))
         return recipe_detail(cur, rid)
 
 
