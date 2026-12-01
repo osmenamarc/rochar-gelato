@@ -362,6 +362,7 @@
   .st-temp-in { margin-left: 12px; font-size: 12.5px; color: var(--muted); }
   .recipe-table .st-temp-in input { display: inline-block; width: 72px !important; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; text-align: right; margin: 0 3px; font-size: 13px; }
   .st-temp-in { display: inline-flex; align-items: center; }
+  .recipe-table td.prep-note { color: var(--ink); font-size: 13.5px; line-height: 1.45; white-space: normal; }
   tr.stage-add td { padding: 2px 8px 6px; border-bottom: none; }
   .m-stage { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px; font-weight: 700; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
   .m-stage .st-temp { margin-left: auto; font-size: 13px; letter-spacing: 0; }
@@ -914,6 +915,22 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// If a session ever runs out, quietly sign back in with this device's remembered account
+// (the same thing as tapping your name) and carry on — no login screen.
+let RENEWING = null;
+async function silentRenew() {
+  const list = savedAccounts(); if (!list.length) return false;
+  const me = (S.me && S.me.email || "").toLowerCase();
+  const a = list.find(x => (x.email || "").toLowerCase() === me) || (list.length === 1 ? list[0] : null);
+  if (!a) return false;
+  try {
+    const res = await fetch(API_BASE + "/auth/quick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device_token: a.device_token }) });
+    if (!res.ok) return false;
+    const r = await res.json();
+    TOKEN = r.token; try { localStorage.setItem("rochar_token", TOKEN); } catch (e) {}
+    return true;
+  } catch (e) { return false; }
+}
 async function api(path, opts = {}) {
   const sentWith = TOKEN;
   const res = await fetch(API_BASE + path, {
@@ -925,6 +942,10 @@ async function api(path, opts = {}) {
   try { data = await res.json(); } catch (e) {}
   if (res.status === 401 && !path.startsWith("/auth/")) {
     // only a request made with the session we're still using can end it (not a leftover from before logging out)
+    if (sentWith && sentWith === TOKEN && !opts._retried) {
+      if (!RENEWING) RENEWING = silentRenew().finally(() => setTimeout(() => RENEWING = null, 2000));
+      if (await RENEWING) return api(path, { ...opts, _retried: true });
+    } else if (sentWith && sentWith !== TOKEN && TOKEN && !opts._retried) return api(path, { ...opts, _retried: true });
     if (sentWith && sentWith === TOKEN) showLogin("Your session ended — sign in again.");
     throw new Error("Please log in again.");
   }
@@ -3197,7 +3218,7 @@ async function viewRecipeDetail() {
                          : api(`/batch-recipes/${S.recipeId}`)]);
   S.ingredients = ings; S.recipe = r;
   if (S.recipeEdit) {
-    S.rlines = r.lines.length ? r.lines.map(l => ({ name: l.name, grams: l.grams, stage: l.stage || "initial" }))
+    S.rlines = r.lines.length ? r.lines.map(l => ({ name: l.name, grams: l.grams, note: l.note || "", stage: l.stage || "initial" }))
       : [1, 2, 3].map(() => ({ name: "", grams: "", stage: "initial" }));
     S.rtemp = r.prechurn_temp ?? "";
     return drawRecipeEditor();
@@ -3217,8 +3238,9 @@ async function viewRecipeDetail() {
       <thead><tr><th class="num" style="width:36px">#</th><th>Ingredient</th><th class="num">Weight (g)</th><th class="num">W%</th><th class="num">Cost</th></tr></thead>
       <tbody>${STAGES.map(([st, label]) => { const ls = r.lines.filter(l => (l.stage || "initial") === st); if (!ls.length) return "";
           return `<tr class="stage-row"><td colspan="5"><span class="st-name">${label}</span>${st === "prechurn" && r.prechurn_temp !== null ? `<span class="st-temp">${tempLabel(r.prechurn_temp)}</span>` : ""}
-              <span class="st-sub" data-g="${r.stage_grams ? r.stage_grams[st] : 0}" data-unit=" g"></span></td></tr>`
-          + ls.map((l, i) => `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td><td class="num" data-g="${l.grams}">${grams(l.grams)}</td><td class="num">${pct(l.pct)}</td>
+              ${st === "prep" ? "" : `<span class="st-sub" data-g="${r.stage_grams ? r.stage_grams[st] : 0}" data-unit=" g"></span>`}</td></tr>`
+          + ls.map((l, i) => st === "prep" ? `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td>
+              <td colspan="3" class="prep-note">${l.note ? esc(l.note) : `<span class="muted">—</span>`}</td></tr>` : `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td><td class="num" data-g="${l.grams}">${grams(l.grams)}</td><td class="num">${pct(l.pct)}</td>
           <td class="num" ${l.cost !== null ? `data-c="${l.cost}"` : ""}>${l.cost !== null ? money(l.cost) : `<span class="small muted" title="${l.material_id ? "the linked material has no price or no gram unit yet" : "not linked to a material"}">—</span>`}</td></tr>`).join(""); }).join("")
         || `<tr><td colspan="5" class="empty">No ingredients yet — tap Edit.</td></tr>`}</tbody>
       <tfoot><tr class="tot"><td></td><td><b>Total</b></td><td class="num"><b data-g="${r.total_grams}">${grams(r.total_grams)} g</b></td><td class="num"><b>100%</b></td><td class="num"><b data-c="${r.batch_cost}">${money(r.batch_cost)}</b></td></tr></tfoot>
@@ -3307,8 +3329,9 @@ function drawRecipeLines(focusIdx = null) {
       <td><div class="ord-wrap"><button type="button" class="ord" onclick="moveLine(${i}, -1)" ${k === 0 ? "disabled" : ""} aria-label="Move up">▲</button>
           <button type="button" class="ord" onclick="moveLine(${i}, 1)" ${k === idx.length - 1 ? "disabled" : ""} aria-label="Move down">▼</button></div></td>
       <td><input list="ingList" value="${esc(l.name)}" placeholder="Ingredient" oninput="S.rlines[${i}].name=this.value; recipeTotals()"></td>
-      <td><input type="number" step="any" min="0" inputmode="decimal" class="num" value="${l.grams}" placeholder="0" oninput="S.rlines[${i}].grams=this.value; recipeTotals()"></td>
-      <td class="num rl-pct"></td><td class="num rl-cost"></td>
+      ${st === "prep" ? `<td colspan="3"><input value="${esc(l.note || "")}" placeholder="Notes / guide — e.g. brown on low heat until nutty, strain, cool" oninput="S.rlines[${i}].note=this.value"></td>`
+      : `<td><input type="number" step="any" min="0" inputmode="decimal" class="num" value="${l.grams}" placeholder="0" oninput="S.rlines[${i}].grams=this.value; recipeTotals()"></td>
+      <td class="num rl-pct"></td><td class="num rl-cost"></td>`}
       <td><button type="button" class="rm" title="Remove" onclick="S.rlines.splice(${i},1); drawRecipeLines()">×</button></td></tr>`; }).join("")
       + `<tr class="stage-add"><td></td><td colspan="5"><button type="button" class="add-link" onclick="addStageLine('${st}')">+ add to ${label}</button></td></tr>`;
   }).join("");
@@ -3331,25 +3354,27 @@ function recipeTotals() {
   const tot = sub.initial + sub.prechurn + sub.mixins;
   let cost = 0;
   $$("#rlBody tr[data-i]").forEach(tr => {
-    const l = S.rlines[Number(tr.dataset.i)], g = Number(l.grams || 0), ing = ingByName(l.name), base = l.stage === "prep" ? sub.prep : tot;
+    const l = S.rlines[Number(tr.dataset.i)], g = Number(l.grams || 0), ing = ingByName(l.name), base = tot;
+    if (l.stage === "prep") return;
     $(".rl-pct", tr).textContent = base ? pct(g / base * 100) : "—";
     const c = ing && ing.cost_per_g !== null ? g * ing.cost_per_g : null;
     if (c !== null && l.stage !== "prep") cost += c;
     $(".rl-cost", tr).innerHTML = !l.name.trim() ? "" : !ing ? `<span class="badge b-blue">new</span>` : c !== null ? money(c) : `<span class="small muted">—</span>`;
   });
-  STAGES.forEach(([st]) => { const el = $("#stSub_" + st); if (el) el.textContent = sub[st] ? grams(sub[st]) + " g" : ""; });
+  STAGES.forEach(([st]) => { const el = $("#stSub_" + st); if (el) el.textContent = st !== "prep" && sub[st] ? grams(sub[st]) + " g" : ""; });
   $("#rlTotG").textContent = grams(tot) + " g"; $("#rlTotC").textContent = money(cost);
 }
 async function saveRecipe(e) {
   e.preventDefault();
   const f = e.target, err = $("#recipeErr"), btn = $("#recipeSave"); err.textContent = "";
-  const lines = S.rlines.filter(l => l.name.trim() || l.grams !== "");
-  const bad = lines.find(l => !l.name.trim()); if (bad) { err.textContent = "Every line with grams needs an ingredient."; return; }
+  const lines = S.rlines.filter(l => l.name.trim() || (l.stage === "prep" ? (l.note || "").trim() : l.grams !== ""));
+  const bad = lines.find(l => !l.name.trim()); if (bad) { err.textContent = "Every line needs an ingredient."; return; }
   const names = lines.map(l => l.stage + "|" + l.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) { err.textContent = "The same ingredient is listed twice in one stage."; return; }
   const body = { name: f.name.value, notes: f.notes.value, prechurn_temp: S.rtemp === "" || S.rtemp === null ? null : Number(S.rtemp),
     lines: lines.map(l => { const ing = ingByName(l.name), g = Number(l.grams || 0);
-      return ing ? { stage: l.stage, ingredient_id: ing.id, grams: g } : { stage: l.stage, ingredient_name: l.name.trim(), grams: g }; }) };
+      const note = l.stage === "prep" ? (l.note || "").trim() : "", gg = l.stage === "prep" ? 0 : g;
+      return ing ? { stage: l.stage, ingredient_id: ing.id, grams: gg, note } : { stage: l.stage, ingredient_name: l.name.trim(), grams: gg, note }; }) };
   btn.disabled = true; btn.textContent = "Saving…";
   try {
     const r = await api(S.recipe.id ? `/batch-recipes/${S.recipe.id}` : "/batch-recipes", { method: S.recipe.id ? "PUT" : "POST", body });

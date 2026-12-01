@@ -45,7 +45,7 @@ from pydantic import BaseModel, Field
 
 DATABASE_URL = os.environ["DATABASE_URL"]   # injected by Render
 MANILA_TZ = timezone(timedelta(hours=8))
-SESSION_DAYS = 90
+SESSION_DAYS = 365          # and every use pushes it out again, so an active device never gets logged out
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
 
 SELL_CATEGORIES = ("Mini", "Pint", "Cake")               # finished goods — on the POS
@@ -220,6 +220,10 @@ def session_valid(token: str) -> bool:
             return False
         if r["user_id"] is None and google_only(cur):      # old shared-PIN logins end once Google sign-in is on
             return False
+        # sliding expiry: refresh at most once a day
+        cur.execute("""UPDATE sessions SET expires_at = now() + %s * interval '1 day'
+                       WHERE token_hash = %s AND expires_at < now() + (%s - 1) * interval '1 day';""",
+                    (SESSION_DAYS, token_hash(token), SESSION_DAYS))
         return True
 
 
@@ -2207,7 +2211,8 @@ class BatchLineIn(BaseModel):
     stage: str = "initial"
     ingredient_id: Optional[int] = None
     ingredient_name: str = ""          # a new name creates the ingredient on save
-    grams: float = Field(ge=0)
+    grams: float = Field(default=0, ge=0)
+    note: str = ""                     # Ingredient Prep: what to do, instead of grams
 
 
 class BatchRecipeIn(BaseModel):
@@ -2224,13 +2229,13 @@ def recipe_detail(cur, recipe_id: int) -> dict:
         raise HTTPException(404, "Recipe not found.")
     cur.execute(INGREDIENT_SQL.replace("FROM recipe_ingredients ri",
         "FROM batch_recipe_lines bl JOIN recipe_ingredients ri ON ri.id = bl.ingredient_id").replace(
-        "SELECT ri.id,", "SELECT bl.id AS line_id, bl.grams, bl.position, bl.stage, ri.id AS ingredient_id, ri.id,")
+        "SELECT ri.id,", "SELECT bl.id AS line_id, bl.grams, bl.position, bl.stage, bl.note, ri.id AS ingredient_id, ri.id,")
         + """ WHERE bl.recipe_id = %s ORDER BY CASE bl.stage WHEN 'prep' THEN 0 WHEN 'initial' THEN 1 WHEN 'prechurn' THEN 2 ELSE 3 END,
                bl.position, bl.id;""", (recipe_id,))
     rows = cur.fetchall()
     lines = []
     for x in rows:
-        l = ingredient_out(x); l["stage"] = x["stage"]; lines.append(l)
+        l = ingredient_out(x); l["stage"] = x["stage"]; l["note"] = x["note"]; lines.append(l)
     # Ingredient Prep makes an ingredient used later (e.g. brown butter), so it isn't counted in the batch
     # weight or cost — that would count it twice. Its % is of the prep itself.
     stage_g = {st: sum(l["grams"] for l in lines if l["stage"] == st) for st in RECIPE_STAGES}
@@ -2268,8 +2273,9 @@ def save_lines(cur, recipe_id: int, lines: List[BatchLineIn]):
             else:
                 cur.execute("INSERT INTO recipe_ingredients (name) VALUES (%s) RETURNING id;", (name,))
                 ing = cur.fetchone()["id"]
-        cur.execute("INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage) VALUES (%s, %s, %s, %s, %s);",
-                    (recipe_id, ing, l.grams, pos, l.stage if l.stage in RECIPE_STAGES else "initial"))
+        st = l.stage if l.stage in RECIPE_STAGES else "initial"
+        cur.execute("INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage, note) VALUES (%s, %s, %s, %s, %s, %s);",
+                    (recipe_id, ing, 0 if st == "prep" else l.grams, pos, st, l.note.strip()))
 
 
 @api.get("/batch-recipes")
@@ -2324,8 +2330,8 @@ def duplicate_batch_recipe(recipe_id: int):
         cur.execute("INSERT INTO batch_recipes (name, notes, prechurn_temp) VALUES (%s, %s, %s) RETURNING id;",
                     (src["name"] + " (copy)", src["notes"], src["prechurn_temp"]))
         rid = cur.fetchone()["id"]
-        cur.execute("""INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage)
-                       SELECT %s, ingredient_id, grams, position, stage FROM batch_recipe_lines WHERE recipe_id = %s;""", (rid, recipe_id))
+        cur.execute("""INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage, note)
+                       SELECT %s, ingredient_id, grams, position, stage, note FROM batch_recipe_lines WHERE recipe_id = %s;""", (rid, recipe_id))
         return recipe_detail(cur, rid)
 
 

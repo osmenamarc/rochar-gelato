@@ -543,3 +543,4 @@ UPDATE items i SET variant = i.category
 -- v16: recipe stages (Ingredient Prep / Initial Mixture / Pre-Churn / Mix-ins) + pre-churn temperature
 ALTER TABLE batch_recipe_lines ADD COLUMN IF NOT EXISTS stage TEXT NOT NULL DEFAULT 'initial';
 ALTER TABLE batch_recipes ADD COLUMN IF NOT EXISTS prechurn_temp NUMERIC(5,1);
+ALTER TABLE batch_recipe_lines ADD COLUMN IF NOT EXISTS note TEXT NOT NULL DEFAULT '';   -- Ingredient Prep lines use a note instead of grams
