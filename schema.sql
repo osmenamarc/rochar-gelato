@@ -585,3 +585,23 @@ BEGIN
   END IF;
   INSERT INTO app_secrets (key, value) VALUES ('recipe_vanilla_2026_12_02', now()::text);
 END $$;
+
+-- v19: Matcha Gelato replaced (Marc, 2 Dec 2026, 6 pm) — no vanilla flavor; Water 219.29 so it's exactly 500 g. Runs once.
+DO $$
+DECLARE rid INT; v RECORD; ing INT;
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_secrets WHERE key = 'recipe_matcha_2026_12_02b') THEN RETURN; END IF;
+  SELECT id INTO rid FROM batch_recipes WHERE lower(name) = 'matcha gelato' ORDER BY id LIMIT 1;
+  IF rid IS NOT NULL THEN
+    DELETE FROM batch_recipe_lines WHERE recipe_id = rid AND stage = 'initial';
+    FOR v IN SELECT * FROM (VALUES (1,'water',219.29),(2,'milk powder',36.22),(3,'whipping cream',148.25),(4,'sucrose',34.33),
+        (5,'dextrose',42.11),(6,'inulin',6.00),(7,'salt',0.30),(8,'base6',2.50),(9,'matcha',11.00)) AS t(pos, n, g) LOOP
+      SELECT id INTO ing FROM recipe_ingredients WHERE lower(name) = v.n;
+      IF ing IS NOT NULL THEN
+        INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage) VALUES (rid, ing, v.g, v.pos, 'initial');
+      END IF;
+    END LOOP;
+    UPDATE batch_recipes SET updated_at = now() WHERE id = rid;
+  END IF;
+  INSERT INTO app_secrets (key, value) VALUES ('recipe_matcha_2026_12_02b', now()::text);
+END $$;
