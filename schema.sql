@@ -544,3 +544,22 @@ UPDATE items i SET variant = i.category
 ALTER TABLE batch_recipe_lines ADD COLUMN IF NOT EXISTS stage TEXT NOT NULL DEFAULT 'initial';
 ALTER TABLE batch_recipes ADD COLUMN IF NOT EXISTS prechurn_temp NUMERIC(5,1);
 ALTER TABLE batch_recipe_lines ADD COLUMN IF NOT EXISTS note TEXT NOT NULL DEFAULT '';   -- Ingredient Prep lines use a note instead of grams
+
+-- v17: Matcha Gelato updated (Marc, 2 Dec 2026) — Water 217.13 so the batch is exactly 500 g. Runs once.
+DO $$
+DECLARE rid INT;
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_secrets WHERE key = 'recipe_matcha_2026_12_02') THEN RETURN; END IF;
+  SELECT id INTO rid FROM batch_recipes WHERE lower(name) = 'matcha gelato' ORDER BY id LIMIT 1;
+  IF rid IS NOT NULL THEN
+    UPDATE batch_recipe_lines l SET grams = v.g
+      FROM recipe_ingredients ri, (VALUES ('water',217.13),('milk powder',35.86),('whipping cream',146.81),('sucrose',48.50),('dextrose',32.70),
+            ('inulin',6.00),('salt',0.30),('base6',2.50),('vanilla imitation flavor',0.20),('matcha',10.00)) AS v(n, g)
+     WHERE l.recipe_id = rid AND ri.id = l.ingredient_id AND lower(ri.name) = v.n AND l.stage <> 'prep';
+    -- Skim Milk Powder is no longer in this recipe
+    DELETE FROM batch_recipe_lines l USING recipe_ingredients ri
+     WHERE l.recipe_id = rid AND ri.id = l.ingredient_id AND lower(ri.name) = 'skim milk powder';
+    UPDATE batch_recipes SET updated_at = now() WHERE id = rid;
+  END IF;
+  INSERT INTO app_secrets (key, value) VALUES ('recipe_matcha_2026_12_02', now()::text);
+END $$;
