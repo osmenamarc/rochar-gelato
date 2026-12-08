@@ -2219,6 +2219,7 @@ class BatchRecipeIn(BaseModel):
     name: str
     notes: str = ""
     prechurn_temp: Optional[float] = None
+    prep_notes: str = ""
     lines: List[BatchLineIn] = []
 
 
@@ -2275,7 +2276,7 @@ def save_lines(cur, recipe_id: int, lines: List[BatchLineIn]):
                 ing = cur.fetchone()["id"]
         st = l.stage if l.stage in RECIPE_STAGES else "initial"
         cur.execute("INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage, note) VALUES (%s, %s, %s, %s, %s, %s);",
-                    (recipe_id, ing, 0 if st == "prep" else l.grams, pos, st, l.note.strip()))
+                    (recipe_id, ing, l.grams, pos, st, l.note.strip()))
 
 
 @api.get("/batch-recipes")
@@ -2303,8 +2304,8 @@ def create_batch_recipe(p: BatchRecipeIn):
     if not p.name.strip():
         raise HTTPException(400, "Give the recipe a name.")
     with db() as conn, conn.cursor() as cur:
-        cur.execute("INSERT INTO batch_recipes (name, notes, prechurn_temp) VALUES (%s, %s, %s) RETURNING id;",
-                    (p.name.strip(), p.notes.strip(), p.prechurn_temp))
+        cur.execute("INSERT INTO batch_recipes (name, notes, prechurn_temp, prep_notes) VALUES (%s, %s, %s, %s) RETURNING id;",
+                    (p.name.strip(), p.notes.strip(), p.prechurn_temp, p.prep_notes.strip()))
         rid = cur.fetchone()["id"]
         save_lines(cur, rid, p.lines)
         return recipe_detail(cur, rid)
@@ -2315,8 +2316,9 @@ def update_batch_recipe(recipe_id: int, p: BatchRecipeIn):
     if not p.name.strip():
         raise HTTPException(400, "Give the recipe a name.")
     with db() as conn, conn.cursor() as cur:
-        cur.execute("UPDATE batch_recipes SET name = %s, notes = %s, prechurn_temp = %s, updated_at = now() WHERE id = %s RETURNING id;",
-                    (p.name.strip(), p.notes.strip(), p.prechurn_temp, recipe_id))
+        cur.execute("""UPDATE batch_recipes SET name = %s, notes = %s, prechurn_temp = %s, prep_notes = %s, updated_at = now()
+                       WHERE id = %s RETURNING id;""",
+                    (p.name.strip(), p.notes.strip(), p.prechurn_temp, p.prep_notes.strip(), recipe_id))
         if not cur.fetchone():
             raise HTTPException(404, "Recipe not found.")
         save_lines(cur, recipe_id, p.lines)
@@ -2327,8 +2329,8 @@ def update_batch_recipe(recipe_id: int, p: BatchRecipeIn):
 def duplicate_batch_recipe(recipe_id: int):
     with db() as conn, conn.cursor() as cur:
         src = recipe_detail(cur, recipe_id)
-        cur.execute("INSERT INTO batch_recipes (name, notes, prechurn_temp) VALUES (%s, %s, %s) RETURNING id;",
-                    (src["name"] + " (copy)", src["notes"], src["prechurn_temp"]))
+        cur.execute("INSERT INTO batch_recipes (name, notes, prechurn_temp, prep_notes) VALUES (%s, %s, %s, %s) RETURNING id;",
+                    (src["name"] + " (copy)", src["notes"], src["prechurn_temp"], src.get("prep_notes", "")))
         rid = cur.fetchone()["id"]
         cur.execute("""INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage, note)
                        SELECT %s, ingredient_id, grams, position, stage, note FROM batch_recipe_lines WHERE recipe_id = %s;""", (rid, recipe_id))

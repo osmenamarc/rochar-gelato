@@ -362,6 +362,9 @@
   .st-temp-in { margin-left: 12px; font-size: 12.5px; color: var(--muted); }
   .recipe-table .st-temp-in input { display: inline-block; width: 72px !important; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; text-align: right; margin: 0 3px; font-size: 13px; }
   .st-temp-in { display: inline-flex; align-items: center; }
+  .prep-notes { white-space: pre-wrap; background: #faf6f1; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; color: var(--ink); }
+  .recipe-table tr.prep-notes-row td { border-bottom: none; padding-top: 4px; }
+  .recipe-table .prep-notes-in { width: 100%; min-height: 64px; resize: vertical; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 13.5px; background: #fff; }
   .recipe-table td.prep-note { color: var(--ink); font-size: 13.5px; line-height: 1.45; white-space: normal; }
   tr.stage-add td { padding: 2px 8px 6px; border-bottom: none; }
   .m-stage { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px; font-weight: 700; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
@@ -3220,7 +3223,7 @@ async function viewRecipeDetail() {
   if (S.recipeEdit) {
     S.rlines = r.lines.length ? r.lines.map(l => ({ name: l.name, grams: l.grams, note: l.note || "", stage: l.stage || "initial" }))
       : [1, 2, 3].map(() => ({ name: "", grams: "", stage: "initial" }));
-    S.rtemp = r.prechurn_temp ?? "";
+    S.rtemp = r.prechurn_temp ?? ""; S.rprep = r.prep_notes || "";
     return drawRecipeEditor();
   }
   $("#view").innerHTML = `
@@ -3236,12 +3239,13 @@ async function viewRecipeDetail() {
     </div>
     <div class="table-wrap"><table class="recipe-table">
       <thead><tr><th class="num" style="width:36px">#</th><th>Ingredient</th><th class="num">Weight (g)</th><th class="num">W%</th><th class="num">Cost</th></tr></thead>
-      <tbody>${STAGES.map(([st, label]) => { const ls = r.lines.filter(l => (l.stage || "initial") === st); if (!ls.length) return "";
+      <tbody>${STAGES.map(([st, label]) => { const ls = r.lines.filter(l => (l.stage || "initial") === st); if (!ls.length && !(st === "prep" && r.prep_notes)) return "";
           return `<tr class="stage-row"><td colspan="5"><span class="st-name">${label}</span>${st === "prechurn" && r.prechurn_temp !== null ? `<span class="st-temp">${tempLabel(r.prechurn_temp)}</span>` : ""}
-              ${st === "prep" ? "" : `<span class="st-sub" data-g="${r.stage_grams ? r.stage_grams[st] : 0}" data-unit=" g"></span>`}</td></tr>`
+              <span class="st-sub" data-g="${r.stage_grams ? r.stage_grams[st] : 0}" data-unit=" g"></span></td></tr>`
           + ls.map((l, i) => st === "prep" ? `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td>
-              <td colspan="3" class="prep-note">${l.note ? esc(l.note) : `<span class="muted">—</span>`}</td></tr>` : `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td><td class="num" data-g="${l.grams}">${grams(l.grams)}</td><td class="num">${pct(l.pct)}</td>
-          <td class="num" ${l.cost !== null ? `data-c="${l.cost}"` : ""}>${l.cost !== null ? money(l.cost) : `<span class="small muted" title="${l.material_id ? "the linked material has no price or no gram unit yet" : "not linked to a material"}">—</span>`}</td></tr>`).join(""); }).join("")
+              <td class="num" data-g="${l.grams}">${grams(l.grams)}</td><td></td><td></td></tr>` : `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td><td class="num" data-g="${l.grams}">${grams(l.grams)}</td><td class="num">${pct(l.pct)}</td>
+          <td class="num" ${l.cost !== null ? `data-c="${l.cost}"` : ""}>${l.cost !== null ? money(l.cost) : `<span class="small muted" title="${l.material_id ? "the linked material has no price or no gram unit yet" : "not linked to a material"}">—</span>`}</td></tr>`).join("")
+          + (st === "prep" && r.prep_notes ? `<tr class="prep-notes-row"><td></td><td colspan="4"><div class="prep-notes">${esc(r.prep_notes)}</div></td></tr>` : ""); }).join("")
         || `<tr><td colspan="5" class="empty">No ingredients yet — tap Edit.</td></tr>`}</tbody>
       <tfoot><tr class="tot"><td></td><td><b>Total</b></td><td class="num"><b data-g="${r.total_grams}">${grams(r.total_grams)} g</b></td><td class="num"><b>100%</b></td><td class="num"><b data-c="${r.batch_cost}">${money(r.batch_cost)}</b></td></tr></tfoot>
     </table></div>
@@ -3329,11 +3333,11 @@ function drawRecipeLines(focusIdx = null) {
       <td><div class="ord-wrap"><button type="button" class="ord" onclick="moveLine(${i}, -1)" ${k === 0 ? "disabled" : ""} aria-label="Move up">▲</button>
           <button type="button" class="ord" onclick="moveLine(${i}, 1)" ${k === idx.length - 1 ? "disabled" : ""} aria-label="Move down">▼</button></div></td>
       <td><input list="ingList" value="${esc(l.name)}" placeholder="Ingredient" oninput="S.rlines[${i}].name=this.value; recipeTotals()"></td>
-      ${st === "prep" ? `<td colspan="3"><input value="${esc(l.note || "")}" placeholder="Notes / guide — e.g. brown on low heat until nutty, strain, cool" oninput="S.rlines[${i}].note=this.value"></td>`
-      : `<td><input type="number" step="any" min="0" inputmode="decimal" class="num" value="${l.grams}" placeholder="0" oninput="S.rlines[${i}].grams=this.value; recipeTotals()"></td>
-      <td class="num rl-pct"></td><td class="num rl-cost"></td>`}
+      <td><input type="number" step="any" min="0" inputmode="decimal" class="num" value="${l.grams}" placeholder="0" oninput="S.rlines[${i}].grams=this.value; recipeTotals()"></td>
+      ${st === "prep" ? `<td></td><td></td>` : `<td class="num rl-pct"></td><td class="num rl-cost"></td>`}
       <td><button type="button" class="rm" title="Remove" onclick="S.rlines.splice(${i},1); drawRecipeLines()">×</button></td></tr>`; }).join("")
-      + `<tr class="stage-add"><td></td><td colspan="5"><button type="button" class="add-link" onclick="addStageLine('${st}')">+ add to ${label}</button></td></tr>`;
+      + `<tr class="stage-add"><td></td><td colspan="5"><button type="button" class="add-link" onclick="addStageLine('${st}')">+ add to ${label}</button></td></tr>`
+      + (st === "prep" ? `<tr class="prep-notes-row"><td></td><td colspan="5"><textarea class="prep-notes-in" rows="3" placeholder="Prep notes" oninput="S.rprep=this.value">${esc(S.rprep || "")}</textarea></td></tr>` : "");
   }).join("");
   recipeTotals();
   if (focusIdx !== null) { const ins = $$(`#rlBody tr[data-i="${focusIdx}"] input`); if (ins[0]) ins[0].focus(); }
@@ -3361,20 +3365,19 @@ function recipeTotals() {
     if (c !== null && l.stage !== "prep") cost += c;
     $(".rl-cost", tr).innerHTML = !l.name.trim() ? "" : !ing ? `<span class="badge b-blue">new</span>` : c !== null ? money(c) : `<span class="small muted">—</span>`;
   });
-  STAGES.forEach(([st]) => { const el = $("#stSub_" + st); if (el) el.textContent = st !== "prep" && sub[st] ? grams(sub[st]) + " g" : ""; });
+  STAGES.forEach(([st]) => { const el = $("#stSub_" + st); if (el) el.textContent = sub[st] ? grams(sub[st]) + " g" : ""; });
   $("#rlTotG").textContent = grams(tot) + " g"; $("#rlTotC").textContent = money(cost);
 }
 async function saveRecipe(e) {
   e.preventDefault();
   const f = e.target, err = $("#recipeErr"), btn = $("#recipeSave"); err.textContent = "";
-  const lines = S.rlines.filter(l => l.name.trim() || (l.stage === "prep" ? (l.note || "").trim() : l.grams !== ""));
+  const lines = S.rlines.filter(l => l.name.trim() || l.grams !== "");
   const bad = lines.find(l => !l.name.trim()); if (bad) { err.textContent = "Every line needs an ingredient."; return; }
   const names = lines.map(l => l.stage + "|" + l.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) { err.textContent = "The same ingredient is listed twice in one stage."; return; }
-  const body = { name: f.name.value, notes: f.notes.value, prechurn_temp: S.rtemp === "" || S.rtemp === null ? null : Number(S.rtemp),
+  const body = { name: f.name.value, notes: f.notes.value, prechurn_temp: S.rtemp === "" || S.rtemp === null ? null : Number(S.rtemp), prep_notes: S.rprep || "",
     lines: lines.map(l => { const ing = ingByName(l.name), g = Number(l.grams || 0);
-      const note = l.stage === "prep" ? (l.note || "").trim() : "", gg = l.stage === "prep" ? 0 : g;
-      return ing ? { stage: l.stage, ingredient_id: ing.id, grams: gg, note } : { stage: l.stage, ingredient_name: l.name.trim(), grams: gg, note }; }) };
+      return ing ? { stage: l.stage, ingredient_id: ing.id, grams: g } : { stage: l.stage, ingredient_name: l.name.trim(), grams: g }; }) };
   btn.disabled = true; btn.textContent = "Saving…";
   try {
     const r = await api(S.recipe.id ? `/batch-recipes/${S.recipe.id}` : "/batch-recipes", { method: S.recipe.id ? "PUT" : "POST", body });

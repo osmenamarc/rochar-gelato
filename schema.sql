@@ -665,3 +665,17 @@ BEGIN
   END IF;
   INSERT INTO app_secrets (key, value) VALUES ('recipe_matcha_2026_12_04', now()::text);
 END $$;
+
+-- v23: Ingredient Prep is Item | Weight again, with one free-text notes box per recipe under it.
+ALTER TABLE batch_recipes ADD COLUMN IF NOT EXISTS prep_notes TEXT NOT NULL DEFAULT '';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_secrets WHERE key = 'prep_notes_moved') THEN RETURN; END IF;
+  -- carry any per-line prep notes into the recipe's notes box
+  UPDATE batch_recipes b SET prep_notes = x.txt
+    FROM (SELECT l.recipe_id, string_agg(ri.name || ': ' || l.note, E'\n' ORDER BY l.position) AS txt
+            FROM batch_recipe_lines l JOIN recipe_ingredients ri ON ri.id = l.ingredient_id
+           WHERE l.stage = 'prep' AND l.note <> '' GROUP BY l.recipe_id) x
+   WHERE b.id = x.recipe_id AND b.prep_notes = '';
+  INSERT INTO app_secrets (key, value) VALUES ('prep_notes_moved', now()::text);
+END $$;
