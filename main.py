@@ -2246,7 +2246,7 @@ def recipe_detail(cur, recipe_id: int) -> dict:
         base = stage_g["prep"] if l["stage"] == "prep" else total
         l["pct"] = round(l["grams"] / base * 100, 3) if base else 0
         l["cost"] = round(l["grams"] * l["cost_per_g"], 2) if l["cost_per_g"] is not None else None
-        if l["stage"] == "prep":
+        if l["stage"] not in ("initial", "prechurn"):    # batch cost = the mix, like the batch weight
             continue
         if l["cost"] is None:
             missing += 1

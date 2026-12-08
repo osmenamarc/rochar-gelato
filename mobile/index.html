@@ -363,6 +363,7 @@
   .recipe-table .st-temp-in input { display: inline-block; width: 72px !important; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; text-align: right; margin: 0 3px; font-size: 13px; }
   .st-temp-in { display: inline-flex; align-items: center; }
   .prep-notes { white-space: pre-wrap; background: #faf6f1; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; color: var(--ink); }
+  .recipe-table tbody tr.tot td { background: #fdf3d4; border-top: 2px solid #efdca3; }
   .recipe-table tr.prep-notes-row td { border-bottom: none; padding-top: 4px; }
   .recipe-table .prep-notes-in { width: 100%; min-height: 64px; resize: vertical; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 13.5px; background: #fff; }
   .recipe-table td.prep-note { color: var(--ink); font-size: 13.5px; line-height: 1.45; white-space: normal; }
@@ -3245,9 +3246,9 @@ async function viewRecipeDetail() {
           + ls.map((l, i) => st === "prep" ? `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td>
               <td class="num" data-g="${l.grams}">${grams(l.grams)}</td><td></td><td></td></tr>` : `<tr><td class="num muted">${i + 1}</td><td>${l.brand ? `<span class="muted">${esc(l.brand)}</span> ` : ""}${esc(l.name)}</td><td class="num" data-g="${l.grams}">${grams(l.grams)}</td><td class="num">${pct(l.pct)}</td>
           <td class="num" ${l.cost !== null ? `data-c="${l.cost}"` : ""}>${l.cost !== null ? money(l.cost) : `<span class="small muted" title="${l.material_id ? "the linked material has no price or no gram unit yet" : "not linked to a material"}">—</span>`}</td></tr>`).join("")
-          + (st === "prep" && r.prep_notes ? `<tr class="prep-notes-row"><td></td><td colspan="4"><div class="prep-notes">${esc(r.prep_notes)}</div></td></tr>` : ""); }).join("")
+          + (st === "prep" && r.prep_notes ? `<tr class="prep-notes-row"><td></td><td colspan="4"><div class="prep-notes">${esc(r.prep_notes)}</div></td></tr>` : ""); })
+          .map((h, k) => k === 3 && r.lines.length ? `<tr class="tot"><td></td><td><b>Total</b></td><td class="num"><b data-g="${r.total_grams}">${grams(r.total_grams)} g</b></td><td class="num"><b>100%</b></td><td class="num"><b data-c="${r.batch_cost}">${money(r.batch_cost)}</b></td></tr>` + h : h).join("")
         || `<tr><td colspan="5" class="empty">No ingredients yet — tap Edit.</td></tr>`}</tbody>
-      <tfoot><tr class="tot"><td></td><td><b>Total</b></td><td class="num"><b data-g="${r.total_grams}">${grams(r.total_grams)} g</b></td><td class="num"><b>100%</b></td><td class="num"><b data-c="${r.batch_cost}">${money(r.batch_cost)}</b></td></tr></tfoot>
     </table></div>
     <p class="small muted" style="margin-bottom:0">${r.cost_per_kg !== null ? `Cost per kg: <b>${money(r.cost_per_kg)}</b>. ` : ""}${r.missing_costs ? `${r.missing_costs} without cost` : ""}</p></div>`;
   applyMult(S.recipeMult || 1);
@@ -3312,7 +3313,6 @@ function drawRecipeEditor() {
       <div class="table-wrap"><table class="recipe-table edit">
         <thead><tr><th style="width:70px">Order</th><th>Ingredient</th><th class="num" style="width:140px">Weight (g)</th><th class="num" style="width:80px">W%</th><th class="num" style="width:110px">Cost</th><th style="width:36px"></th></tr></thead>
         <tbody id="rlBody"></tbody>
-        <tfoot><tr class="tot"><td></td><td><b>Total</b></td><td class="num"><b id="rlTotG"></b></td><td class="num"><b>100%</b></td><td class="num"><b id="rlTotC"></b></td><td></td></tr></tfoot>
       </table></div>
       <div class="form-error" id="recipeErr"></div>
       <div class="row edit-actions">
@@ -3337,7 +3337,8 @@ function drawRecipeLines(focusIdx = null) {
       ${st === "prep" ? `<td></td><td></td>` : `<td class="num rl-pct"></td><td class="num rl-cost"></td>`}
       <td><button type="button" class="rm" title="Remove" onclick="S.rlines.splice(${i},1); drawRecipeLines()">×</button></td></tr>`; }).join("")
       + `<tr class="stage-add"><td></td><td colspan="5"><button type="button" class="add-link" onclick="addStageLine('${st}')">+ add to ${label}</button></td></tr>`
-      + (st === "prep" ? `<tr class="prep-notes-row"><td></td><td colspan="5"><textarea class="prep-notes-in" rows="3" placeholder="Prep notes" oninput="S.rprep=this.value">${esc(S.rprep || "")}</textarea></td></tr>` : "");
+      + (st === "prep" ? `<tr class="prep-notes-row"><td></td><td colspan="5"><textarea class="prep-notes-in" rows="3" placeholder="Prep notes" oninput="S.rprep=this.value">${esc(S.rprep || "")}</textarea></td></tr>` : "")
+      + (st === "prechurn" ? `<tr class="tot"><td></td><td><b>Total</b></td><td class="num"><b id="rlTotG"></b></td><td class="num"><b>100%</b></td><td class="num"><b id="rlTotC"></b></td><td></td></tr>` : "");
   }).join("");
   recipeTotals();
   if (focusIdx !== null) { const ins = $$(`#rlBody tr[data-i="${focusIdx}"] input`); if (ins[0]) ins[0].focus(); }
@@ -3362,7 +3363,7 @@ function recipeTotals() {
     if (l.stage === "prep") return;
     $(".rl-pct", tr).textContent = base ? pct(g / base * 100) : "—";
     const c = ing && ing.cost_per_g !== null ? g * ing.cost_per_g : null;
-    if (c !== null && l.stage !== "prep") cost += c;
+    if (c !== null && (l.stage === "initial" || l.stage === "prechurn")) cost += c;
     $(".rl-cost", tr).innerHTML = !l.name.trim() ? "" : !ing ? `<span class="badge b-blue">new</span>` : c !== null ? money(c) : `<span class="small muted">—</span>`;
   });
   STAGES.forEach(([st]) => { const el = $("#stSub_" + st); if (el) el.textContent = sub[st] ? grams(sub[st]) + " g" : ""; });
