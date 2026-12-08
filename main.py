@@ -2240,7 +2240,7 @@ def recipe_detail(cur, recipe_id: int) -> dict:
     # Ingredient Prep makes an ingredient used later (e.g. brown butter), so it isn't counted in the batch
     # weight or cost — that would count it twice. Its % is of the prep itself.
     stage_g = {st: sum(l["grams"] for l in lines if l["stage"] == st) for st in RECIPE_STAGES}
-    total = sum(g for st, g in stage_g.items() if st != "prep")
+    total = stage_g["initial"] + stage_g["prechurn"]      # batch weight = the mix; mix-ins are extra (their % is of the mix)
     cost, missing = 0.0, 0
     for l in lines:
         base = stage_g["prep"] if l["stage"] == "prep" else total

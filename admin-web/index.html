@@ -3355,7 +3355,7 @@ function moveLine(i, d) {
 }
 function recipeTotals() {
   const sub = {}; STAGES.forEach(([st]) => sub[st] = S.rlines.filter(l => l.stage === st).reduce((s, l) => s + Number(l.grams || 0), 0));
-  const tot = sub.initial + sub.prechurn + sub.mixins;
+  const tot = sub.initial + sub.prechurn;
   let cost = 0;
   $$("#rlBody tr[data-i]").forEach(tr => {
     const l = S.rlines[Number(tr.dataset.i)], g = Number(l.grams || 0), ing = ingByName(l.name), base = tot;
