@@ -2597,30 +2597,20 @@ async function viewSales() {
     }
     body = `<div class="card">${html || `<div class="empty">No sales in this range.</div>`}</div>`;
   } else {
-    body = selCard("sales", editSaleModal, `<div class="table-wrap"><table>
-      <thead><tr><th>Order</th><th>Date / time</th><th>Customer</th><th>Items sold</th>
-        <th class="num">Items</th><th class="num">DF</th><th class="num">Total</th><th>Payment</th><th>Rider</th><th>Status</th></tr></thead>
+    body = selCard("sales", id => showSale(Number(id)), `<div class="table-wrap"><table class="sales-t">
+      <thead><tr><th>Order #</th><th>Date</th><th>Customer</th><th class="num">Item Total</th><th>Payment</th></tr></thead>
       <tbody>${h.orders.map(o => {
-        const v = o.status === "voided", u = `/orders/${o.id}`;
-        const ed = (field, disp, type = "text", extra = {}) => v ? `<td class="strike">${disp}</td>` : editable("td", disp, { url: u, field, value: o[field], type, ...extra }, type === "money" ? "num" : "");
-        const pay = v ? `<td class="strike">${o.payment_status === "credit" ? "Credit" : esc(o.payment_method)}</td>`
-          : `<td>${editable("span", o.payment_status === "credit" ? `<span class="badge b-amber">Credit</span>` : `<span class="badge b-green">Paid</span>`,
-                { url: u, field: "payment_status", value: o.payment_status, type: "select", options: ["paid", "credit"] })}
-             ${o.payment_status === "paid" ? editable("span", esc(o.payment_method), { url: u, field: "payment_method", value: o.payment_method, type: "select", options: SALE_METHODS })
-               : `<span class="small muted">${o.receivable_status}${o.balance > 0 ? " · owes " + money(o.balance) : ""}</span>`}</td>`;
-        return `<tr data-row="${o.id}" class="${v ? "voided" : ""}">
-          <td><b>#${o.id}</b></td>
-          ${v ? `<td class="strike">${fmtDateTime(o.voided_at)}</td>` : ed("completed_at", fmtDateTime(o.completed_at), "datetime")}
-          ${ed("customer_name", (esc(o.customer_name) || "—") + (o.customer_tier === "Reseller" ? ` <span class="badge b-blue">R</span>` : ""))}
-          <td class="${v ? "strike" : ""}">${o.items.map(i => `${qty(i.qty)}× ${esc(itemLabel(i.name, i.variant))}`).join("<br>")}</td>
-          <td class="num ${v ? "strike" : ""}">${money(o.subtotal)}</td>${ed("delivery_fee", money(o.delivery_fee), "money")}
-          <td class="num ${v ? "strike" : ""}"><b>${money(o.total)}</b></td>${pay}${ed("rider_name", esc(o.rider_name))}
-          <td>${v ? `<span class="badge b-red" title="${esc(o.void_reason || "")}">VOIDED</span>` : `<span class="badge b-gray">Completed</span>`}</td></tr>`; }).join("")
-        || `<tr><td colspan="10" class="empty">No sales in this range.</td></tr>`}</tbody>
-      ${h.orders.length ? `<tfoot><tr><td colspan="4">Totals (voided excluded)</td><td class="num">${money(t.items_subtotal)}</td><td class="num">${money(t.delivery_fees)}</td><td class="num">${money(t.grand_total)}</td><td colspan="3">${t.on_credit ? `<span class="small muted">${money(t.on_credit)} on credit</span>` : ""}</td></tr></tfoot>` : ""}
+        const v = o.status === "voided", st = v ? "strike muted" : "";
+        const pay = v ? `<span class="badge b-red">Voided</span>`
+          : o.payment_status === "credit" ? `<span class="badge b-amber">Credit</span>` : esc(o.payment_method);
+        return `<tr data-row="${o.id}" class="clickable ${v ? "voided" : ""}">
+          <td class="${st}"><b>#${o.id}</b></td><td class="${st}">${fmtDate(manilaParts(new Date(o.completed_at || o.voided_at)).date)}</td>
+          <td class="${st}">${esc(o.customer_name) || "—"}</td><td class="num ${st}">${money(o.subtotal)}</td><td>${pay}</td></tr>`; }).join("")
+        || `<tr><td colspan="5" class="empty">No sales in this range.</td></tr>`}</tbody>
+      ${h.orders.length ? `<tfoot><tr><td colspan="3">${t.orders} order${t.orders === 1 ? "" : "s"}</td><td class="num">${money(t.items_subtotal)}</td><td></td></tr></tfoot>` : ""}
     </table></div>`);
   }
-  $("#view").innerHTML = `<div class="section-title"><h2 class="serif">Sales history</h2></div>${hdr}${tiles}${body}`;
+  $("#view").innerHTML = `<div class="section-title"><h2 class="serif">Sales</h2></div>${hdr}${MODE === "mobile" ? tiles : ""}${body}`;
 }
 function showSale(id) {
   const o = (S.history || []).find(x => x.id === id); if (!o) return;
@@ -2639,6 +2629,7 @@ function showSale(id) {
       <tr><td>Delivery fee${o.rider_name ? " · rider " + esc(o.rider_name) : ""}</td><td class="num">${money(o.delivery_fee)}</td></tr>
       <tr><td><b>Grand total</b></td><td class="num"><b>${money(o.total)}</b></td></tr></tbody></table></div>
     <div class="row" style="margin-top:14px">
+      ${v ? "" : `<button class="btn" onclick="editSaleModal(${o.id})">Edit</button>`}
       <button class="btn ghost" onclick="copySaleMessage(${o.id})">Copy customer message</button>
       <button class="btn danger" onclick="deleteSale(${o.id})">🗑 Delete order</button>
     </div>`);
