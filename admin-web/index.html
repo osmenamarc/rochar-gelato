@@ -422,7 +422,10 @@
   .pl-contents { display: flex; align-items: center; gap: 4px; }
   .pl-contents small { color: var(--muted); white-space: nowrap; font-size: 11px; }
   .pl-contents.two input { padding: 9px 6px; text-align: right; flex: 1 1 0; }
+  .sale-tot td { border-top: 2px solid var(--ink); }
+  .sale-df { margin-top: 10px; } .sale-df td { color: var(--muted); border: 1px dashed var(--border); border-left: 0; border-right: 0; }
   .pl-tot { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pl-row input.pl-totin { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
   .pl-row .rm { background: none; border: none; color: var(--red); font-size: 20px; cursor: pointer; }
   .pf-bottom { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; margin-top: 12px; }
   .pf-sum { width: 100%; }
@@ -2642,7 +2645,6 @@ async function viewSales() {
   const tiles = `<div class="tiles">
     <div class="tile"><div class="label">Sales (items)</div><div class="value">${money(t.items_subtotal)}</div></div>
     <div class="tile"><div class="label">Delivery fees</div><div class="value">${money(t.delivery_fees)}</div></div>
-    <div class="tile"><div class="label">Grand total</div><div class="value">${money(t.grand_total)}</div></div>
     <div class="tile"><div class="label">Orders${t.voided ? ` · ${t.voided} voided` : ""}</div><div class="value">${t.orders}</div></div></div>`;
   let body;
   if (MODE === "mobile") {
@@ -2650,12 +2652,12 @@ async function viewSales() {
     const byDay = {};
     h.orders.forEach(o => { const d = manilaParts(new Date(o.completed_at || o.voided_at)).date; (byDay[d] = byDay[d] || []).push(o); });
     for (const [d, list] of Object.entries(byDay)) {
-      const dayTotal = list.filter(o => o.status === "completed").reduce((s, o) => s + o.total, 0);
+      const dayTotal = list.filter(o => o.status === "completed").reduce((s, o) => s + o.subtotal, 0);
       html += `<div class="day-head"><span>${d === manilaToday() ? "Today" : fmtDate(d)}</span><span>${money(dayTotal)}</span></div>`;
       html += list.map(o => `<div class="list-item" onclick="showSale(${o.id})">
         <div class="${o.status === "voided" ? "strike muted" : ""}"><b>#${o.id}</b> ${esc(o.customer_name || "—")} <span class="small muted">${fmtTime(o.completed_at || o.voided_at)}</span><br>
           <span class="small muted">${o.items.map(i => `${qty(i.qty)}× ${esc(i.name)}`).join(", ")}</span></div>
-        <div class="r"><b class="${o.status === "voided" ? "strike muted" : ""}">${money(o.total)}</b><br>${o.status === "voided" ? `<span class="badge b-red">voided</span>`
+        <div class="r"><b class="${o.status === "voided" ? "strike muted" : ""}">${money(o.subtotal)}</b><br>${o.status === "voided" ? `<span class="badge b-red">voided</span>`
           : o.payment_status === "credit" ? `<span class="badge b-amber">credit · ${o.receivable_status}</span>` : `<span class="small muted">${esc(o.payment_method)}</span>`}</div></div>`).join("");
     }
     body = `<div class="card">${html || `<div class="empty">No sales in this range.</div>`}</div>`;
@@ -2688,9 +2690,8 @@ function showSale(id) {
       ? `<span class="badge b-amber">On credit</span> <span class="small">paid ${money(o.amount_paid)} · balance ${money(o.balance)} · ${o.receivable_status}</span>`
       : `<span class="badge b-green">Paid</span> <span class="small">via ${esc(o.payment_method)}</span>`}</p>
     <table><tbody>${o.items.map(i => `<tr><td>${qty(i.qty)}× ${esc(itemLabel(i.name, i.variant))}</td><td class="num">${money(i.amount)}</td></tr>`).join("")}
-      <tr><td>Items subtotal</td><td class="num">${money(o.subtotal)}</td></tr>
-      <tr><td>Delivery fee${o.rider_name ? " · rider " + esc(o.rider_name) : ""}</td><td class="num">${money(o.delivery_fee)}</td></tr>
-      <tr><td><b>Grand total</b></td><td class="num"><b>${money(o.total)}</b></td></tr></tbody></table></div>
+      <tr class="sale-tot"><td><b>Total</b></td><td class="num"><b>${money(o.subtotal)}</b></td></tr></tbody></table>
+    <table class="sale-df"><tbody><tr><td>Delivery fee${o.rider_name ? ` <span class="muted small">· rider ${esc(o.rider_name)}</span>` : ""}</td><td class="num">${money(o.delivery_fee)}</td></tr></tbody></table></div>
     <div class="row" style="margin-top:14px">
       ${v ? "" : `<button class="btn" onclick="editSaleModal(${o.id})">Edit</button>`}
       <button class="btn ghost" onclick="copySaleMessage(${o.id})">Copy customer message</button>
@@ -2702,8 +2703,7 @@ function editSaleModal(id) {
   if (o.status === "voided") return showSale(o.id);
   editModal({ title: `Order #${o.id}`, url: `/orders/${o.id}`, obj: o,
     top: `<table style="margin-bottom:12px"><tbody>${o.items.map(i => `<tr><td>${qty(i.qty)}× ${esc(itemLabel(i.name, i.variant))}</td><td class="num">${money(i.amount)}</td></tr>`).join("")}
-      <tr><td>Items subtotal</td><td class="num">${money(o.subtotal)}</td></tr>
-      <tr><td><b>Grand total</b> <span class="small muted">incl. delivery fee</span></td><td class="num"><b>${money(o.total)}</b></td></tr></tbody></table>
+      <tr class="sale-tot"><td><b>Total</b></td><td class="num"><b>${money(o.subtotal)}</b></td></tr></tbody></table>
       ${o.payment_status === "credit" ? `<p class="small"><span class="badge b-amber">On credit</span> paid ${money(o.amount_paid)} · balance ${money(o.balance)}</p>` : ""}`,
     fields: [{ name: "customer_name", label: "Customer" }, { name: "phone", label: "Phone" },
       { name: "address", label: "Delivery address", full: true }, { name: "notes", label: "Special notes", full: true },
@@ -3094,7 +3094,7 @@ async function recordForm(kind, id = null, phone = false) {
   let r = null;
   if (id) r = await api(`/${isP ? "purchases" : "expenses"}/${id}`);
   S.pf = { kind, id, phone, paid: r && r.status === "paid",
-    lines: isP ? (r ? r.lines.map(l => ({ item_id: l.item_id, uom: l.uom, qty: l.qty, unit_cost: l.unit_cost, contents: l.contents || "", _pcs: l.pcs || null })) : [blankPLine(), blankPLine()]) : [],
+    lines: isP ? (r ? r.lines.map(l => ({ item_id: l.item_id, uom: l.uom, qty: l.qty, unit_cost: l.unit_cost, contents: l.contents || "", _pcs: l.pcs || null, amount: l.amount, lock: "total" })) : [blankPLine(), blankPLine()]) : [],
     items: !isP ? (r ? r.items.map(i => ({ ...i })) : []) : [],
     elines: !isP ? (r ? r.lines.map(l => ({ ...l })) : [{ category: "", remarks: "", amount: "" }]) : [] };
   const html = `<form id="pfForm" class="pform ${phone ? "boxy" : ""}" onsubmit="saveRecord(event)" autocomplete="off">
@@ -3188,13 +3188,23 @@ function pfContentsCell(l, k, item) {
   if (mode === "size") return `<span class="pl-contents">${num(l.size, "size")}<small>${esc(su)} / ${esc(l.uom)}</small></span>`;
   return `<span class="pl-contents two">${num(l.n, "n")}<small>${esc(ind)}${fixed ? ` / ${esc(l.uom)}` : " ×"}</small>${fixed ? "" : `${num(l.size, "size")}<small>${esc(su)} each</small>`}</span>`;
 }
-function pfLineTotal(l) {
-  const item = S.items.find(i => i.id === Number(l.item_id));
-  const q = Number(l.qty || 0), c = Number(l.unit_cost || 0);
-  if (!item || !item.price_basis) return q * c;
-  const fb = uomConv(item.price_basis, item.base_uom); if (!fb) return q * c;
+// how many "price units" the line is: the qty bought, or the kg bought when the price is per kg
+function pfPriceUnits(l) {
+  const item = S.items.find(i => i.id === Number(l.item_id)), q = Number(l.qty || 0);
+  if (!item || !item.price_basis) return q;
+  const fb = uomConv(item.price_basis, item.base_uom); if (!fb) return q;
   const per = l.contents ? Number(l.contents) : (uomConv(l.uom, item.base_uom) || 0);
-  return q * per / fb * c;
+  return q * per / fb;
+}
+// Type the unit cost → the total follows; type the total → the unit cost follows (whichever you typed last wins)
+function pfLineTotal(l) {
+  const u = pfPriceUnits(l);
+  if (l.lock === "total") {
+    const t = Number(l.amount || 0);
+    l.unit_cost = u > 0 && l.amount !== "" ? +(t / u).toFixed(4) : "";
+    return t;
+  }
+  return u * Number(l.unit_cost || 0);
 }
 function pfDrawLines() {
   const mats = materials().filter(i => i.active);
@@ -3208,8 +3218,8 @@ function pfDrawLines() {
         <select onchange="Object.assign(S.pf.lines[${k}], { uom: this.value, contents: '', n: undefined, size: '', _pcs: null }); pfDrawLines()" ${item ? "" : "disabled"}>${uoms.map(u => `<option ${u === l.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}</select>
         <input type="number" step="any" min="0" inputmode="decimal" value="${l.qty}" oninput="S.pf.lines[${k}].qty=this.value; pfTotals()">
         ${pfContentsCell(l, k, item)}
-        <input type="number" step="any" min="0" inputmode="decimal" value="${l.unit_cost}" placeholder="₱ per ${esc((item && item.price_basis) || l.uom || "unit")}" oninput="S.pf.lines[${k}].unit_cost=this.value; pfTotals()">
-        <span class="num pl-tot" id="plt${k}"></span>
+        <input id="plu${k}" type="number" step="any" min="0" inputmode="decimal" value="${l.unit_cost}" placeholder="₱ per ${esc((item && item.price_basis) || l.uom || "unit")}" oninput="Object.assign(S.pf.lines[${k}], { unit_cost: this.value, lock: 'unit' }); pfTotals()">
+        <input id="plt${k}" class="pl-totin" type="number" step="any" min="0" inputmode="decimal" placeholder="₱ total" oninput="Object.assign(S.pf.lines[${k}], { amount: this.value, lock: 'total' }); pfTotals()">
         <button type="button" class="rm" onclick="S.pf.lines.splice(${k},1); pfDrawLines()">×</button></div>`;
     }).join("");
   pfTotals();
@@ -3247,7 +3257,12 @@ async function pfNewCategory(k) {
 function pfTotals() {
   const f = $("#pfForm"); if (!f || !S.pf) return;
   let sub = 0;
-  if (S.pf.kind === "purchase") S.pf.lines.forEach((l, k) => { const t = pfLineTotal(l); sub += t; const el = $("#plt" + k); if (el) el.textContent = t ? costNum(t) : ""; });
+  if (S.pf.kind === "purchase") S.pf.lines.forEach((l, k) => {
+    const t = pfLineTotal(l); sub += t;
+    const te = $("#plt" + k), ue = $("#plu" + k);
+    if (te && document.activeElement !== te && l.lock !== "total") te.value = t ? Math.round(t * 100) / 100 : "";
+    if (ue && document.activeElement !== ue && l.lock === "total") ue.value = l.unit_cost;
+  });
   else {
     S.pf.items.forEach((i, k) => { const t = Number(i.qty || 0) * Number(i.unit_cost || 0); sub += t; const el = $("#eit" + k); if (el) el.textContent = t ? costNum(t) : ""; });
     S.pf.elines.forEach(l => sub += Number(l.amount || 0));
@@ -3261,7 +3276,7 @@ async function saveRecord(e) {
   const body = { date: f.date.value, supplier_id: Number(f.supplier_id.value) || null, receipt_type: f.receipt_type.value, receipt_number: f.receipt_number.value,
     payment: f.payment ? f.payment.value : "unpaid", remarks: f.remarks.value, discount: Number(f.discount.value || 0),
     attachments: (pickers.pf || []).map(({ preview, ...a }) => a) };
-  if (isP) body.items = S.pf.lines.filter(l => l.item_id).map(l => ({ item_id: Number(l.item_id), uom: l.uom, qty: Number(l.qty || 0), unit_cost: Number(l.unit_cost || 0), contents: l.contents ? Number(l.contents) : null, pcs: pfMode(S.items.find(i => i.id === Number(l.item_id)), l.uom) === "bulk" && Number(l.n) > 0 ? Number(l.n) : null }));
+  if (isP) body.items = S.pf.lines.filter(l => l.item_id).map(l => ({ item_id: Number(l.item_id), uom: l.uom, qty: Number(l.qty || 0), unit_cost: Number(l.unit_cost || 0), amount: l.lock === "total" && l.amount !== "" && l.amount != null ? Number(l.amount) : null, contents: l.contents ? Number(l.contents) : null, pcs: pfMode(S.items.find(i => i.id === Number(l.item_id)), l.uom) === "bulk" && Number(l.n) > 0 ? Number(l.n) : null }));
   else { body.items = S.pf.items.filter(i => i.item.trim()).map(i => ({ ...i, qty: Number(i.qty || 0), qty_per_bulk: Number(i.qty_per_bulk || 1), unit_cost: Number(i.unit_cost || 0) }));
          body.lines = S.pf.elines.filter(l => l.category || l.amount).map(l => ({ category: l.category, remarks: l.remarks || "", amount: Number(l.amount || 0) })); }
   btn.disabled = true; btn.textContent = "Saving…";

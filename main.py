@@ -1477,6 +1477,7 @@ class PurchaseItemIn(BaseModel):
     unit_cost: float
     contents: Optional[float] = None     # base units in one purchase unit, when it can't be converted (1 pack = 1000 g)
     pcs: Optional[float] = None          # pieces in one bulk unit (box of 10), when the line was entered that way
+    amount: Optional[float] = None       # the line total, when it was typed instead of the unit cost
 
 
 class PurchaseIn(BaseModel):
@@ -1531,7 +1532,14 @@ def compute_purchase_lines(cur, items: List[PurchaseItemIn]):
         pb = (m.get("price_basis") or "").strip()
         fb = convert_factor(uoms, pb, base) if pb else None
         # Basis of Price: unit cost per kg (etc.) → total = weight bought × cost per kg; else per unit bought
-        total = round(it.qty * f / fb * it.unit_cost, 2) if fb else round(it.qty * it.unit_cost, 2)
+        units = it.qty * f / fb if fb else it.qty           # price units: qty bought, or kg bought when priced per kg
+        if it.amount is not None:                            # total typed → unit cost follows
+            if it.amount < 0:
+                raise HTTPException(400, f"Line {n}: total can't be negative.")
+            total = round(it.amount, 2)
+            it.unit_cost = round(total / units, 4) if units else 0
+        else:
+            total = round(units * it.unit_cost, 2)
         subtotal += total
         pcs = float(it.pcs) if contents and it.pcs and it.pcs > 0 else None
         out.append({"line_no": n, "item_id": m["id"], "item_name": m["name"], "uom": it.uom, "qty": it.qty, "unit_cost": it.unit_cost,
