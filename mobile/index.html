@@ -911,6 +911,13 @@
   .cs-opt.sel { font-weight: 700; }
   .cs-opt.sel::after { content: ""; width: 14px; height: 10px; flex: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='10' viewBox='0 0 14 10'%3E%3Cpath d='M1 5l4 4 8-8' fill='none' stroke='%237a4a2c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center; }
   .cs-opt:disabled { color: var(--muted); cursor: default; }
+  .cs-search { position: sticky; top: -6px; margin: -6px -6px 4px; padding: 8px; background: #fff; border-bottom: 1px solid #efe7de; z-index: 1; }
+  .cs-search input { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; font: 500 15px Inter, sans-serif; background: #faf6f1; }
+  .cs-search input:focus { outline: none; border-color: var(--gold); background: #fff; }
+  body.mobile .cs-search input { font-size: 16px; }
+  .cs-menu.has-search { min-height: 120px; }
+  .cs-gone { display: none !important; }
+  .cs-none { display: none; padding: 12px; color: var(--muted); font-size: 14px; }
   .cs-grp { padding: 8px 12px 4px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }
 </style>
@@ -1126,13 +1133,30 @@ function csOpen(sel) {
   csClose(true);
   const b = sel._csBtn, r = b.getBoundingClientRect(), host = sel.closest("dialog[open]") || document.body;
   const m = document.createElement("div"); m.className = "cs-menu"; m.setAttribute("role", "listbox");
-  let html = "", grp = null;
+  // long lists (ingredients, products…) get a search box: type any part of the name — "co" finds cocoa, chocolate…
+  const searchable = sel.options.length > 8;
+  let html = searchable ? `<div class="cs-search"><input type="text" placeholder="Type to search…" autocomplete="off" spellcheck="false"></div>` : "", grp = null, gi = -1;
   [...sel.options].forEach((o, i) => {
     const g = o.parentElement.tagName === "OPTGROUP" ? o.parentElement.label : null;
-    if (g !== grp) { grp = g; if (g) html += `<div class="cs-grp">${esc(g)}</div>`; }
-    html += `<button type="button" class="cs-opt ${i === sel.selectedIndex ? "sel" : ""}" data-i="${i}" ${o.disabled ? "disabled" : ""}>${esc(o.textContent)}</button>`;
+    if (g !== grp) { grp = g; if (g) { gi++; html += `<div class="cs-grp" data-g="${gi}">${esc(g)}</div>`; } }
+    html += `<button type="button" class="cs-opt ${i === sel.selectedIndex ? "sel" : ""}" data-i="${i}" ${g ? `data-g="${gi}"` : ""} ${o.disabled ? "disabled" : ""}>${esc(o.textContent)}</button>`;
   });
+  html += searchable ? `<div class="cs-none">No match</div>` : "";
   m.innerHTML = html; host.appendChild(m);
+  if (searchable) {
+    m.classList.add("has-search");
+    const inp = m.querySelector(".cs-search input");
+    inp.addEventListener("input", () => {
+      const q = inp.value.trim().toLowerCase();
+      let any = false;
+      m.querySelectorAll(".cs-opt").forEach(o => { const hit = !q || o.textContent.toLowerCase().includes(q); o.classList.toggle("cs-gone", !hit); o.classList.remove("hi"); any = any || hit; });
+      m.querySelectorAll(".cs-grp").forEach(g => g.classList.toggle("cs-gone", !m.querySelector(`.cs-opt[data-g="${g.dataset.g}"]:not(.cs-gone)`)));
+      m.querySelector(".cs-none").style.display = any ? "none" : "block";
+      const first = q && m.querySelector(".cs-opt:not(.cs-gone):not(:disabled)"); if (first) first.classList.add("hi");
+      m.scrollTop = 0;
+    });
+    setTimeout(() => inp.focus({ preventScroll: true }), 30);
+  }
   const w = Math.max(r.width, 180), below = innerHeight - r.bottom, up = below < 240 && r.top > below;
   m.style.minWidth = w + "px"; m.style.left = Math.min(r.left, innerWidth - w - 8) + "px";
   if (up) { m.classList.add("up"); m.style.bottom = (innerHeight - r.top + 6) + "px"; } else m.style.top = (r.bottom + 6) + "px";
@@ -1156,18 +1180,20 @@ function csClose(now) {
   m.classList.add("closing"); setTimeout(() => m.remove(), 180);
 }
 document.addEventListener("pointerdown", e => { if (CS_OPEN && !CS_OPEN.m.contains(e.target) && e.target.closest(".cs-btn") !== CS_OPEN.sel._csBtn) csClose(); }, true);
-document.addEventListener("scroll", e => { if (CS_OPEN && !CS_OPEN.m.contains(e.target)) csClose(true); }, true);
-addEventListener("resize", () => csClose(true));
+// (while typing in a dropdown's search box the phone keyboard resizes/scrolls the page — keep the menu open then)
+const csTyping = () => CS_OPEN && CS_OPEN.m.contains(document.activeElement);
+document.addEventListener("scroll", e => { if (CS_OPEN && !CS_OPEN.m.contains(e.target) && !csTyping()) csClose(true); }, true);
+addEventListener("resize", () => { if (!csTyping()) csClose(true); });
 document.addEventListener("keydown", e => {
   if (!CS_OPEN) return;
-  const opts = [...CS_OPEN.m.querySelectorAll(".cs-opt:not(:disabled)")];
+  const opts = [...CS_OPEN.m.querySelectorAll(".cs-opt:not(:disabled):not(.cs-gone)")];
   if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); csClose(); return; }
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault(); let k = opts.findIndex(o => o.classList.contains("hi")); if (k < 0) k = opts.findIndex(o => o.classList.contains("sel"));
     k = Math.max(0, Math.min(opts.length - 1, k + (e.key === "ArrowDown" ? 1 : -1)));
     opts.forEach(o => o.classList.remove("hi")); opts[k].classList.add("hi"); opts[k].scrollIntoView({ block: "nearest" });
   }
-  if (e.key === "Enter") { const h = CS_OPEN.m.querySelector(".cs-opt.hi") || CS_OPEN.m.querySelector(".cs-opt.sel"); if (h) { e.preventDefault(); csPick(CS_OPEN.sel, Number(h.dataset.i)); } }
+  if (e.key === "Enter") { const h = CS_OPEN.m.querySelector(".cs-opt.hi:not(.cs-gone)") || CS_OPEN.m.querySelector(".cs-opt.sel:not(.cs-gone)"); if (h) { e.preventDefault(); csPick(CS_OPEN.sel, Number(h.dataset.i)); } }
 }, true);
 function csScan(root) {
   if (root.tagName === "SELECT") { if (root.isConnected && root.offsetParent !== null) csEnhance(root); return; }
