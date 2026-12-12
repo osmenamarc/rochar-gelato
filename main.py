@@ -748,6 +748,12 @@ def refresh_costs(cur):
                ORDER BY l.item_id, p.purchased_at DESC, l.id DESC) lp
         WHERE i.id = lp.item_id AND i.category IN ('Raw Material', 'Packaging') AND i.unit_cost <> lp.unit_price;
     """)
+    cur.execute("""
+        UPDATE items i SET unit_cost = i.opening_cost
+         WHERE i.category IN ('Raw Material', 'Packaging') AND i.opening_cost IS NOT NULL AND i.unit_cost <> i.opening_cost
+           AND NOT EXISTS (SELECT 1 FROM purchase_lines l JOIN purchases p ON p.id = l.purchase_id
+                            WHERE l.item_id = i.id AND p.status <> 'void' AND l.base_qty > 0);
+    """)
 
 
 def require_material(cur, name: str, item_id: Optional[int] = None) -> int:
@@ -1270,6 +1276,7 @@ class MaterialIn(BaseModel):
     purchase_uoms: List[str] = []
     bulk_uoms: List[str] = []
     active: bool = True
+    opening_cost: Optional[float] = None     # starting cost per base unit, used until (and before) the first purchase
 
 
 def validate_material(cur, p: MaterialIn):
@@ -1299,10 +1306,13 @@ def create_material(p: MaterialIn):
         cur.execute("SELECT 1 FROM items WHERE lower(name) = lower(%s) AND category = ANY(%s);", (p.name.strip(), list(MATERIAL_CATEGORIES)))
         if cur.fetchone():
             raise HTTPException(409, "A product with that name already exists — a product should exist only once.")
-        cur.execute("""INSERT INTO items (name, category, variant, base_uom, base_unit, content_qty, purchase_uoms, bulk_uoms, active)
-                       VALUES (%s, %s, '', %s, %s, 1, %s, %s, %s) RETURNING id;""",
-                    (p.name.strip(), p.category, p.base_uom, p.base_uom, json.dumps(p.purchase_uoms), json.dumps(p.bulk_uoms), p.active))
-        return {"id": cur.fetchone()["id"]}
+        cur.execute("""INSERT INTO items (name, category, variant, base_uom, base_unit, content_qty, purchase_uoms, bulk_uoms, active, opening_cost, unit_cost)
+                       VALUES (%s, %s, '', %s, %s, 1, %s, %s, %s, %s, COALESCE(%s, 0)) RETURNING id;""",
+                    (p.name.strip(), p.category, p.base_uom, p.base_uom, json.dumps(p.purchase_uoms), json.dumps(p.bulk_uoms), p.active,
+                     p.opening_cost, p.opening_cost))
+        mid = cur.fetchone()["id"]
+        refresh_costs(cur)
+        return {"id": mid}
 
 
 @api.put("/materials/{item_id}")
@@ -1322,8 +1332,10 @@ def update_material(item_id: int, p: MaterialIn):
             if cur.fetchone():
                 raise HTTPException(400, f"The Base UOM can't change from {old['base_uom']} once this product has purchases — its cost and stock are counted in {old['base_uom']}.")
         cur.execute("""UPDATE items SET name = %s, category = %s, base_uom = %s, base_unit = %s, content_qty = 1,
-                       purchase_uoms = %s, bulk_uoms = %s, active = %s WHERE id = %s;""",
-                    (p.name.strip(), p.category, p.base_uom, p.base_uom, json.dumps(p.purchase_uoms), json.dumps(p.bulk_uoms), p.active, item_id))
+                       purchase_uoms = %s, bulk_uoms = %s, active = %s, opening_cost = %s WHERE id = %s;""",
+                    (p.name.strip(), p.category, p.base_uom, p.base_uom, json.dumps(p.purchase_uoms), json.dumps(p.bulk_uoms), p.active,
+                     p.opening_cost, item_id))
+        refresh_costs(cur)
         return {"ok": True}
 
 
@@ -2204,6 +2216,30 @@ def count_checklist():
         return rows(cur)
 
 
+def fifo_unit_cost(cur, item_id: int, qty: float, as_of: date) -> Optional[float]:
+    """FIFO: the stock still on hand is the most recently bought. Value the counted
+    quantity from the newest purchases backwards; anything older than all
+    purchases is valued at the product's starting (opening) cost."""
+    if qty <= 0:
+        return None
+    cur.execute(f"""SELECT l.base_qty, l.amount FROM purchase_lines l JOIN purchases p ON p.id = l.purchase_id
+                     WHERE l.item_id = %s AND p.status <> 'void' AND l.base_qty > 0
+                       AND {LOCAL_DAY.format(col='p.purchased_at')} <= %s
+                     ORDER BY p.purchased_at DESC, l.id DESC;""", (item_id, as_of))
+    left, value = float(qty), 0.0
+    for r in cur.fetchall():
+        take = min(left, float(r["base_qty"]))
+        value += take * float(r["amount"]) / float(r["base_qty"])
+        left -= take
+        if left <= 1e-9:
+            break
+    if left > 1e-9:
+        cur.execute("SELECT COALESCE(opening_cost, unit_cost) AS c FROM items WHERE id = %s;", (item_id,))
+        r = cur.fetchone()
+        value += left * float(r["c"] or 0)
+    return round(value / float(qty), 6)
+
+
 @api.post("/counts")
 def create_count(p: CountIn):
     if not p.lines:
@@ -2217,6 +2253,10 @@ def create_count(p: CountIn):
             item = cur.fetchone()
             if not item:
                 raise HTTPException(404, "A product on the checklist no longer exists — reload and try again.")
+            if item["category"] in MATERIAL_CATEGORIES:
+                fc = fifo_unit_cost(cur, l.item_id, float(l.qty or 0), p.count_date or today_manila())
+                if fc is not None:
+                    item["unit_cost"] = fc
             cur.execute("""
                 INSERT INTO count_lines (count_id, item_id, name, variant, category, qty, unit_cost)
                 VALUES (%s, %s, %s, %s, %s, %s, %s);
@@ -2244,6 +2284,14 @@ def patch_count_line(count_id: int, line_id: int, changes: dict = Body(...)):
         if not cur.fetchone():
             raise HTTPException(404, "Line not found.")
         apply_patch(cur, "count_lines", line_id, changes, {"qty": as_qty, "unit_cost": as_money})
+        if "qty" in changes and "unit_cost" not in changes:     # re-value a material's corrected count by FIFO
+            cur.execute("""SELECT l.item_id, l.qty, l.category, c.count_date FROM count_lines l JOIN inventory_counts c ON c.id = l.count_id
+                           WHERE l.id = %s;""", (line_id,))
+            r = cur.fetchone()
+            if r and r["item_id"] and r["category"] in MATERIAL_CATEGORIES:
+                fc = fifo_unit_cost(cur, r["item_id"], float(r["qty"]), r["count_date"])
+                if fc is not None:
+                    cur.execute("UPDATE count_lines SET unit_cost = %s WHERE id = %s;", (fc, line_id))
         return fetch_count(cur, count_id)
 
 

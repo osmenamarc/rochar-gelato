@@ -2686,6 +2686,7 @@ async function loadPurchasing(force = false) {
 }
 const matNo = id => "MAT-" + String(id).padStart(6, "0");
 const materials = () => S.items.filter(i => MAT_CATS.includes(i.category));
+const matCost = i => i.latest_price != null ? i.latest_price : (i.opening_cost != null ? i.opening_cost : null);
 const uomConv = (from, to) => {           // how many `to` in one `from`, when fixed (g↔kg, mL↔L); else null
   if (from === to) return 1;
   const a = S.uomMap[from], b = S.uomMap[to];
@@ -2730,7 +2731,7 @@ async function viewProductList() {
       <thead><tr><th></th><th>Product ID</th><th>Product</th><th>Category</th><th class="num">Cost Price</th><th>Base UOM</th><th>Allowed Purchase UOMs</th><th>Allowed Bulk UOMs</th></tr></thead>
       <tbody>${list.map(i => `<tr class="clickable" onclick="openMaterial(${i.id})" style="${i.active ? "" : "opacity:.5"}">
           <td style="width:52px">${thumb(i)}</td><td class="muted">${matNo(i.id)}</td><td><b>${esc(i.name)}</b>${i.active ? "" : ` <span class="badge b-gray">inactive</span>`}</td>
-          <td>${esc(i.category)}</td><td class="num">${i.latest_price != null ? costNum(i.latest_price) + ` <span class="muted small">/ ${esc(i.base_uom)}</span>` : `<span class="muted">—</span>`}</td>
+          <td>${esc(i.category)}</td><td class="num">${matCost(i) != null ? costNum(matCost(i)) + ` <span class="muted small">/ ${esc(i.base_uom)}</span>` : `<span class="muted">—</span>`}</td>
           <td>${esc(i.base_uom || "—")}</td><td>${esc((i.purchase_uoms || []).join(", ") || "—")}</td><td>${esc((i.bulk_uoms || []).join(", ") || "—")}</td></tr>`).join("")
         || `<tr><td colspan="8" class="empty">${materials().length ? "No products match." : "No products yet — tap “+ New Product”."}</td></tr>`}</tbody>
     </table></div></div>`;
@@ -2743,7 +2744,8 @@ async function openMaterial(id) {
       <div class="pv-grid">
         <div><span>Category</span><b>${esc(i.category)}</b></div><div><span>Status</span><b>${i.active ? "Active" : "Inactive"}</b></div>
         <div><span>Base UOM</span><b>${esc(i.base_uom)}</b></div>
-        <div><span>Cost Price</span><b>${i.latest_price != null ? costNum(i.latest_price) + " / " + esc(i.base_uom) : "—"}</b>${i.latest_purchase_no ? `<small class="muted">from ${esc(i.latest_purchase_no)} · ${fmtDate(manilaParts(new Date(i.latest_price_at)).date)}</small>` : ""}</div>
+        <div><span>Cost Price</span><b>${matCost(i) != null ? costNum(matCost(i)) + " / " + esc(i.base_uom) : "—"}</b>${i.latest_purchase_no ? `<small class="muted">from ${esc(i.latest_purchase_no)} · ${fmtDate(manilaParts(new Date(i.latest_price_at)).date)}</small>` : (i.opening_cost != null ? `<small class="muted">starting cost (no purchases yet)</small>` : "")}</div>
+        <div><span>Starting cost</span><b>${i.opening_cost != null ? costNum(i.opening_cost) + " / " + esc(i.base_uom) : "—"}</b><small class="muted">used for stock older than your purchases (FIFO)</small></div>
         <div><span>Allowed Purchase UOMs</span><b>${esc((i.purchase_uoms || []).join(", ") || "—")}</b></div>
         <div><span>Allowed Bulk UOMs</span><b>${esc((i.bulk_uoms || []).join(", ") || "—")}</b></div>
       </div></div>
@@ -2770,6 +2772,7 @@ function materialForm(id = null) {
         <label class="field"><span>Base UOM * <small class="muted">— cost, recipes and counts use this</small></span><select name="base_uom">
           ${S.popts.uoms.filter(u => u.kind !== "bulk").map(u => `<option value="${esc(u.code)}" ${(i ? i.base_uom : "g") === u.code ? "selected" : ""}>${esc(u.code)} · ${esc(u.name)}</option>`).join("")}</select></label>
         <label class="field"><span>Status</span><select name="active"><option value="1">Active</option><option value="0" ${i && !i.active ? "selected" : ""}>Inactive</option></select></label>
+        <label class="field"><span>Starting cost per base unit (₱)</span><input name="opening_cost" type="number" step="any" min="0" inputmode="decimal" value="${i && i.opening_cost != null ? i.opening_cost : ""}" placeholder="e.g. 0.3254 per g"></label>
       </div>
       <div class="field"><span>Allowed Purchase UOMs *</span>${uomChecks("pu", ["measure", "count"], i ? i.purchase_uoms || [] : [])}</div>
       <div class="field"><span>Allowed Bulk UOMs</span>${uomChecks("bu", ["bulk"], i ? i.bulk_uoms || [] : [])}</div>
@@ -2780,6 +2783,7 @@ function materialForm(id = null) {
 async function saveMaterial(e, id) {
   e.preventDefault(); const f = e.target, err = $("#matErr"); err.textContent = "";
   const body = { name: f.name.value, category: f.category.value, base_uom: f.base_uom.value, active: f.active.value === "1",
+    opening_cost: f.opening_cost.value === "" ? null : Number(f.opening_cost.value),
     purchase_uoms: $$("[name=pu]:checked", f).map(x => x.value), bulk_uoms: $$("[name=bu]:checked", f).map(x => x.value) };
   try {
     const r = id ? await api(`/materials/${id}`, { method: "PUT", body }) : await api("/materials", { method: "POST", body });

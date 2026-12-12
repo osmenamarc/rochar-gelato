@@ -874,3 +874,40 @@ BEGIN
     ON CONFLICT (name) DO UPDATE SET n = EXCLUDED.n;
   INSERT INTO app_secrets (key, value) VALUES ('purchasing_v24', now()::text);
 END $$;
+
+
+-- v25: starting (opening) cost per base unit — used until the first purchase, and for stock older than all purchases (FIFO)
+ALTER TABLE items ADD COLUMN IF NOT EXISTS opening_cost NUMERIC(16,6);
+-- One-time: the recipe ingredients go on the Product List with Marc's prices (12 Dec 2026), linked to the recipes.
+DO $$
+DECLARE d JSONB := '[{"name": "Water", "base": "mL", "pu": ["bottle"], "bu": [], "contents": {"bottle": 16500}, "cost": 0.005758, "ings": ["water"], "aliases": ["water"]}, {"name": "Bearbrand Milk Powder", "base": "g", "pu": ["pack"], "bu": [], "contents": {"pack": 2400}, "cost": 0.325417, "ings": ["milk powder"], "aliases": ["bearbrand milk powder", "bear brand milk powder", "bearbrand"]}, {"name": "Arla Whipping Cream", "base": "mL", "pu": ["L"], "bu": [], "contents": {}, "cost": 0.365, "ings": ["whipping cream"], "aliases": ["arla whipping cream", "whipping cream", "arla"]}, {"name": "Sucrose", "base": "g", "pu": ["kg"], "bu": ["sack"], "contents": {"sack": 50000}, "cost": 0.07664, "ings": ["sucrose"], "aliases": ["sucrose", "sugar", "white sugar"]}, {"name": "Dextrose", "base": "g", "pu": ["kg"], "bu": ["sack"], "contents": {"sack": 25000}, "cost": 0.10192, "ings": ["dextrose"], "aliases": ["dextrose"]}, {"name": "Inulin", "base": "g", "pu": ["kg"], "bu": [], "contents": {}, "cost": 0.975, "ings": ["inulin"], "aliases": ["inulin"]}, {"name": "Mec3 Base6", "base": "g", "pu": [], "bu": ["bag"], "contents": {"bag": 2500}, "cost": 3.376, "ings": ["base6"], "aliases": ["mec3 base6", "mec3 base 6", "base6", "base 6"]}, {"name": "Salt", "base": "g", "pu": ["kg"], "bu": [], "contents": {}, "cost": 0.05, "ings": ["salt"], "aliases": ["salt"]}, {"name": "Neco Vanilla Imitation Flavor", "base": "mL", "pu": ["L"], "bu": [], "contents": {}, "cost": 0.14, "ings": ["vanilla imitation flavor"], "aliases": ["neco vanilla imitation flavor", "neco vanilla", "neco"]}, {"name": "Egg Yolk", "base": "g", "pu": ["pc"], "bu": [], "contents": {"pc": 17}, "cost": 0.823529, "ings": ["egg yolk"], "aliases": ["egg yolk", "egg", "eggs"]}, {"name": "Vanilla Bean", "base": "g", "pu": ["kg"], "bu": [], "contents": {}, "cost": 11.814, "ings": ["vanilla bean"], "aliases": ["vanilla bean", "vanilla beans"]}, {"name": "Butter", "base": "g", "pu": ["block"], "bu": [], "contents": {"block": 200}, "cost": 0.945, "ings": ["brown butter"], "aliases": ["butter", "brown butter", "unsalted butter"]}, {"name": "Horlicks Malt Powder", "base": "g", "pu": ["pack"], "bu": [], "contents": {"pack": 2000}, "cost": 0.65, "ings": ["malt powder"], "aliases": ["horlicks malt powder", "horlicks", "horlicks powder"]}, {"name": "Goldilocks Polvoron", "base": "g", "pu": ["pack", "pc"], "bu": [], "contents": {"pack": 486, "pc": 27}, "cost": 0.452675, "ings": ["polvoron"], "aliases": ["goldilocks polvoron", "polvoron"]}, {"name": "Matcha", "base": "g", "pu": ["pouch"], "bu": [], "contents": {"pouch": 250}, "cost": 4.44, "ings": ["matcha"], "aliases": ["matcha", "matcha powder"]}, {"name": "Philadelphia Cream Cheese", "base": "g", "pu": ["block"], "bu": ["case"], "contents": {"block": 2000, "case": 16000}, "cost": 0.707, "ings": ["cream cheese"], "aliases": ["philadelphia cream cheese", "cream cheese", "philadelphia"]}, {"name": "Vanilla Extract", "base": "mL", "pu": ["L"], "bu": [], "contents": {}, "cost": 0.14, "ings": ["vanilla extract"], "aliases": ["vanilla extract"]}, {"name": "Beryl''s Dark Chocolate", "base": "g", "pu": ["kg"], "bu": ["case"], "contents": {"case": 10000}, "cost": 0.331, "ings": ["dark chocolate"], "aliases": ["beryl''s dark chocolate", "beryls dark chocolate", "dark chocolate"]}, {"name": "Hershey''s Unsweetened Cocoa Powder", "base": "g", "pu": ["pack"], "bu": [], "contents": {"pack": 652}, "cost": 1.22546, "ings": ["unsweetened cocoa powder"], "aliases": ["hershey''s unsweetened cocoa powder", "hershey''s cocoa powder", "cocoa powder", "cocoa"]}]'::jsonb; x JSONB; mid INT;
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_secrets WHERE key = 'ingredient_prices_2026_12_12') THEN RETURN; END IF;
+  FOR x IN SELECT * FROM jsonb_array_elements(d) LOOP
+    SELECT id INTO mid FROM items WHERE category IN ('Raw Material', 'Packaging')
+       AND lower(name) IN (SELECT jsonb_array_elements_text(x->'aliases')) ORDER BY id LIMIT 1;
+    IF mid IS NULL THEN
+      SELECT id INTO mid FROM items WHERE category IN ('Raw Material', 'Packaging') AND lower(name) = lower(x->>'name');
+    END IF;
+    IF mid IS NULL THEN
+      INSERT INTO items (name, category, variant, base_uom, base_unit, content_qty, purchase_uoms, bulk_uoms, uom_contents, opening_cost, unit_cost, active)
+      VALUES (x->>'name', 'Raw Material', '', x->>'base', x->>'base', 1, x->'pu', x->'bu', x->'contents', (x->>'cost')::numeric, (x->>'cost')::numeric, true)
+      ON CONFLICT (name, variant) DO NOTHING RETURNING id INTO mid;
+      IF mid IS NULL THEN SELECT id INTO mid FROM items WHERE name = x->>'name' AND variant = ''; END IF;
+    ELSIF NOT EXISTS (SELECT 1 FROM purchase_lines l WHERE l.item_id = mid AND l.base_uom <> '' AND l.base_uom <> x->>'base') THEN
+      -- safe to set the units: no purchases recorded in a different base unit
+      UPDATE items SET base_uom = x->>'base', base_unit = x->>'base', content_qty = 1,
+             purchase_uoms = x->'pu', bulk_uoms = x->'bu', uom_contents = uom_contents || (x->'contents'),
+             opening_cost = (x->>'cost')::numeric, active = true
+       WHERE id = mid;
+      UPDATE items SET name = x->>'name' WHERE id = mid
+         AND NOT EXISTS (SELECT 1 FROM items o WHERE o.id <> mid AND o.name = x->>'name' AND o.variant = items.variant);
+    END IF;
+    UPDATE recipe_ingredients SET material_id = mid WHERE lower(name) IN (SELECT jsonb_array_elements_text(x->'ings'));
+  END LOOP;
+  -- products with no purchases yet take the starting cost now
+  UPDATE items i SET unit_cost = i.opening_cost
+   WHERE i.opening_cost IS NOT NULL AND NOT EXISTS (SELECT 1 FROM purchase_lines l JOIN purchases p ON p.id = l.purchase_id
+                                                     WHERE l.item_id = i.id AND p.status <> 'void' AND l.base_qty > 0);
+  INSERT INTO app_secrets (key, value) VALUES ('ingredient_prices_2026_12_12', now()::text);
+END $$;
