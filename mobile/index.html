@@ -971,7 +971,7 @@ const NAV_GROUPS = [
   ["Commerce", [["sales", "Sales"], ["customers", "Customers"], ["resellers", "Resellers"]]],
   ["Products & Recipes", [["products", "Products"], ["materials", "Ingredients"], ["recipes", "Recipes"]]],
   ["Purchasing & Inventory", [["inventory", "Inventory"], ["purchases", "Purchases"], ["suppliers", "Suppliers"]]],
-  ["Finance", [["receivables", "Receivables"], ["reconciliation", "Reconciliation"], ["expenses", "Expenses"], ["vouchering", "Payment Vouchers"], ["replenishment", "Replenishment"]]],
+  ["Finance", [["expenses", "Expenses"], ["receivables", "Receivables"], ["vouchering", "Vouchering"], ["replenishment", "Replenishment"], ["reconciliation", "Bank Recon"]]],
   ["Administration", [["settings", "Settings"], ["system", "System"]]],
 ];
 const TABS = MODE === "mobile"
@@ -2906,7 +2906,7 @@ async function voidRecord(kind, id) {
 }
 async function changeRecordPayment(kind, id, cur) {
   const next = cur === "gino" ? "unpaid" : "gino";
-  if (!confirm(`Change payment to ${S.popts.record_payments[next]}? ${next === "gino" ? "It moves to Replenishment (Gino gets paid back)." : "It moves to Payment Vouchers (pay the supplier)."}`)) return;
+  if (!confirm(`Change payment to ${S.popts.record_payments[next]}? ${next === "gino" ? "It moves to Replenishment (Gino gets paid back)." : "It moves to Vouchering (pay the supplier)."}`)) return;
   try { await api(`/${kind === "purchase" ? "purchases" : "expenses"}/${id}/payment`, { method: "POST", body: { payment: next } });
     toast("Payment changed"); kind === "purchase" ? openPurchase(id) : openExpense(id); refresh(); }
   catch (ex) { toast(ex.message, true); }
@@ -3122,7 +3122,7 @@ async function voucherPage(kind) {
   const ccOut = rep ? await api(`/vouchers/outstanding?mode=replenishment&source=credit_card`) : [];
   const showCC = rep && (ccOut.length || f.source === "credit_card");
   $("#view").innerHTML = `
-    <div class="section-title"><h2 class="serif">${rep ? "Replenishment" : "Payment Vouchers"}</h2><button class="btn" onclick="voucherForm('${kind}')">+ New ${rep ? "Replenishment" : "Voucher"}</button></div>
+    <div class="section-title"><h2 class="serif">${rep ? "Replenishment" : "Vouchering"}</h2><button class="btn" onclick="voucherForm('${kind}')">+ New ${rep ? "Replenishment" : "Voucher"}</button></div>
     ${showCC ? `<div class="seg" style="margin-bottom:12px">${Object.entries(S.popts.rep_sources).map(([k, l]) => `<button class="${f.source === k ? "on" : ""}" onclick="S.repF.source='${k}'; refresh()">${l}</button>`).join("")}</div>` : ""}
     ${rep ? `<div class="pf-cards"><div class="pf-card"><span>Waiting to be paid back to ${S.popts.rep_sources[f.source]}</span><b>${money2(out.reduce((s, o) => s + o.balance, 0))}</b><small>${out.length} record${out.length === 1 ? "" : "s"}</small></div></div>` : ""}
     ${pfToolbar(key, pfSelect(key, "status", [["", "All statuses"], ["open", "Open"], ["void", "Void"]]))}
@@ -4031,7 +4031,7 @@ async function viewReconciliation() {
   S.recon = r;
   const act = m => r.actual[m] ?? "";
   $("#view").innerHTML = `
-    <div class="section-title"><h2 class="serif">Reconciliation</h2>
+    <div class="section-title"><h2 class="serif">Bank Recon</h2>
       <div class="filters" style="margin:0"><label>Day<input type="date" value="${S.reconDate}" max="${manilaToday()}" onchange="S.reconDate=this.value;refresh()"></label></div></div>
     <div class="grid2" style="grid-template-columns:2fr 1fr;align-items:start">
     <div>
