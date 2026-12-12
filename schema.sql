@@ -911,3 +911,53 @@ BEGIN
                                                      WHERE l.item_id = i.id AND p.status <> 'void' AND l.base_qty > 0);
   INSERT INTO app_secrets (key, value) VALUES ('ingredient_prices_2026_12_12', now()::text);
 END $$;
+
+
+-- v26: bulk units — a box/case/tray holds N pieces of so many g each; a sack/bag is just a weight
+UPDATE uoms SET kind = 'bulk', sort = 29 WHERE code = 'box' AND kind <> 'bulk';
+ALTER TABLE items ADD COLUMN IF NOT EXISTS bulk_pcs JSONB NOT NULL DEFAULT '{}';     -- pieces in one bulk unit, e.g. {"box": 10}
+ALTER TABLE purchase_lines ADD COLUMN IF NOT EXISTS pcs NUMERIC(14,3);               -- pieces in one bulk unit on this purchase
+-- One-time: Marc's bulk units (12 Dec 2026); Vanilla Extract is really Neco Vanilla.
+DO $$
+DECLARE d JSONB := '[
+  {"ing": "whipping cream", "pu": ["L"], "bu": ["box"], "contents": {"box": 10000}, "pcs": {"box": 10}, "cost": 0.4324},
+  {"ing": "dextrose", "pu": [], "bu": ["sack"], "contents": {"sack": 25000}, "pcs": {}},
+  {"ing": "egg yolk", "pu": ["pc"], "bu": ["tray"], "contents": {"tray": 510}, "pcs": {"tray": 30}},
+  {"ing": "brown butter", "pu": ["block"], "bu": ["case"], "contents": {}, "pcs": {}},
+  {"ing": "polvoron", "pu": ["pack", "pc"], "bu": ["box"], "contents": {}, "pcs": {}},
+  {"ing": "cream cheese", "pu": ["block"], "bu": ["box"], "contents": {"box": 16000}, "pcs": {"box": 8}},
+  {"ing": "dark chocolate", "pu": ["kg"], "bu": ["box"], "contents": {"box": 10000}, "pcs": {"box": 10}},
+  {"ing": "unsweetened cocoa powder", "pu": ["pack"], "bu": ["sack"], "contents": {}, "pcs": {}}
+]'::jsonb; x JSONB; mid INT; neco INT; vext INT;
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_secrets WHERE key = 'bulk_uoms_2026_12_12') THEN RETURN; END IF;
+  FOR x IN SELECT * FROM jsonb_array_elements(d) LOOP
+    SELECT material_id INTO mid FROM recipe_ingredients WHERE lower(name) = x->>'ing' AND material_id IS NOT NULL;
+    CONTINUE WHEN mid IS NULL;
+    UPDATE items SET purchase_uoms = x->'pu', bulk_uoms = x->'bu',
+           uom_contents = (uom_contents - 'case') || (x->'contents'), bulk_pcs = bulk_pcs || (x->'pcs'),
+           opening_cost = COALESCE((x->>'cost')::numeric, opening_cost)
+     WHERE id = mid;
+    IF x ? 'cost' THEN
+      UPDATE items i SET unit_cost = i.opening_cost WHERE i.id = mid
+         AND NOT EXISTS (SELECT 1 FROM purchase_lines l JOIN purchases p ON p.id = l.purchase_id
+                          WHERE l.item_id = i.id AND p.status <> 'void' AND l.base_qty > 0);
+    END IF;
+  END LOOP;
+  -- Vanilla Extract → Neco Vanilla in the recipes; the extra product is switched off
+  SELECT id INTO neco FROM recipe_ingredients WHERE lower(name) = 'vanilla imitation flavor';
+  SELECT id INTO vext FROM recipe_ingredients WHERE lower(name) = 'vanilla extract';
+  IF neco IS NOT NULL AND vext IS NOT NULL THEN
+    UPDATE batch_recipe_lines SET ingredient_id = neco WHERE ingredient_id = vext;
+    SELECT material_id INTO mid FROM recipe_ingredients WHERE id = vext;
+    DELETE FROM recipe_ingredients WHERE id = vext;
+    IF mid IS NOT NULL AND mid IS DISTINCT FROM (SELECT material_id FROM recipe_ingredients WHERE id = neco) THEN
+      UPDATE items SET active = false WHERE id = mid;
+      BEGIN
+        DELETE FROM items WHERE id = mid;      -- gone for good unless something already points at it
+      EXCEPTION WHEN foreign_key_violation THEN NULL;
+      END;
+    END IF;
+  END IF;
+  INSERT INTO app_secrets (key, value) VALUES ('bulk_uoms_2026_12_12', now()::text);
+END $$;

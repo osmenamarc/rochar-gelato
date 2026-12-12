@@ -1456,6 +1456,7 @@ class PurchaseItemIn(BaseModel):
     qty: float
     unit_cost: float
     contents: Optional[float] = None     # base units in one purchase unit, when it can't be converted (1 pack = 1000 g)
+    pcs: Optional[float] = None          # pieces in one bulk unit (box of 10), when the line was entered that way
 
 
 class PurchaseIn(BaseModel):
@@ -1509,8 +1510,9 @@ def compute_purchase_lines(cur, items: List[PurchaseItemIn]):
             f = contents
         total = round(it.qty * it.unit_cost, 2)
         subtotal += total
+        pcs = float(it.pcs) if contents and it.pcs and it.pcs > 0 else None
         out.append({"line_no": n, "item_id": m["id"], "item_name": m["name"], "uom": it.uom, "qty": it.qty, "unit_cost": it.unit_cost,
-                    "contents": contents, "amount": total, "base_qty": round(it.qty * f, 3), "base_uom": base})
+                    "contents": contents, "pcs": pcs, "amount": total, "base_qty": round(it.qty * f, 3), "base_uom": base})
     if not out:
         raise HTTPException(400, "Add at least one item.")
     return out, round(subtotal, 2)
@@ -1519,18 +1521,21 @@ def compute_purchase_lines(cur, items: List[PurchaseItemIn]):
 def save_purchase_lines(cur, pid: int, lines: list):
     cur.execute("DELETE FROM purchase_lines WHERE purchase_id = %s;", (pid,))
     for l in lines:
-        cur.execute("""INSERT INTO purchase_lines (purchase_id, line_no, item_id, item_name, qty, amount, purchase_uom, contents, unit_cost, base_qty, base_uom)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s);""",
-                    (pid, l["line_no"], l["item_id"], l["item_name"], l["qty"], l["amount"], l["uom"], l["contents"], l["unit_cost"], l["base_qty"], l["base_uom"]))
+        cur.execute("""INSERT INTO purchase_lines (purchase_id, line_no, item_id, item_name, qty, amount, purchase_uom, contents, pcs, unit_cost, base_qty, base_uom)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s);""",
+                    (pid, l["line_no"], l["item_id"], l["item_name"], l["qty"], l["amount"], l["uom"], l["contents"], l.get("pcs"), l["unit_cost"], l["base_qty"], l["base_uom"]))
         if l["contents"]:   # remember "1 pack = 1000 g" for next time
             cur.execute("UPDATE items SET uom_contents = uom_contents || jsonb_build_object(%s::text, %s::numeric) WHERE id = %s;",
                         (l["uom"], l["contents"], l["item_id"]))
+        if l.get("pcs"):     # remember "1 box = 10 pcs"
+            cur.execute("UPDATE items SET bulk_pcs = bulk_pcs || jsonb_build_object(%s::text, %s::numeric) WHERE id = %s;",
+                        (l["uom"], l["pcs"], l["item_id"]))
 
 
 PURCHASE_SQL = """
     SELECT h.*, s.name AS supplier_name, v.voucher_no,
            COALESCE((SELECT json_agg(json_build_object('id', l.id, 'line_no', l.line_no, 'item_id', l.item_id, 'item_name', l.item_name,
-                       'qty', l.qty, 'uom', l.purchase_uom, 'contents', l.contents, 'unit_cost', l.unit_cost, 'amount', l.amount,
+                       'qty', l.qty, 'uom', l.purchase_uom, 'contents', l.contents, 'pcs', l.pcs, 'unit_cost', l.unit_cost, 'amount', l.amount,
                        'base_qty', l.base_qty, 'base_uom', l.base_uom) ORDER BY l.line_no, l.id)
                      FROM purchase_lines l WHERE l.purchase_id = h.id), '[]') AS lines,
            (SELECT COUNT(*) FROM purchase_lines l WHERE l.purchase_id = h.id) AS item_count,

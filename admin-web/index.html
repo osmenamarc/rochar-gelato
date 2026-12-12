@@ -412,7 +412,7 @@
   .pform .pf-sec:first-child { border-top: none; margin-top: 0; padding-top: 0; }
   .pform h4 { margin: 0 0 10px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
   .pf-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
-  .pl-head, .pl-row { display: grid; grid-template-columns: minmax(180px, 2.2fr) 100px 80px 130px 120px 110px 30px; gap: 8px; align-items: center; }
+  .pl-head, .pl-row { display: grid; grid-template-columns: minmax(180px, 2.2fr) 100px 70px 240px 110px 110px 30px; gap: 8px; align-items: center; }
   .pl-head.ei, .pl-row.ei { grid-template-columns: minmax(160px, 2fr) 80px 100px 90px 110px 110px 30px; }
   .pl-head.el, .pl-row.el { grid-template-columns: minmax(160px, 1.2fr) minmax(160px, 2fr) 130px 30px; }
   .pl-head { font-size: 11.5px; color: var(--muted); padding: 0 2px 4px; }
@@ -421,6 +421,7 @@
   .pl-row select:disabled { opacity: .5; }
   .pl-contents { display: flex; align-items: center; gap: 4px; }
   .pl-contents small { color: var(--muted); white-space: nowrap; font-size: 11px; }
+  .pl-contents.two input { padding: 9px 6px; text-align: right; flex: 1 1 0; }
   .pl-tot { font-weight: 600; font-variant-numeric: tabular-nums; }
   .pl-row .rm { background: none; border: none; color: var(--red); font-size: 20px; cursor: pointer; }
   .pf-bottom { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; margin-top: 12px; }
@@ -447,6 +448,7 @@
     .pl-row > :first-child { grid-column: 1 / -1; }
     .pl-row .rm { justify-self: end; }
     .pl-row .pl-nc:empty { display: none; }
+    .pl-row .pl-contents.two { grid-column: 1 / -1; }
   }
   .cs-preview { margin: 0; white-space: pre-wrap; font: 13px/1.45 Inter, sans-serif; background: #fff; border: 1px dashed var(--border); border-radius: 8px; padding: 10px; }
   .cs-buttons { max-width: 420px; }
@@ -2888,7 +2890,7 @@ async function openPurchase(id) {
   const r = await api(`/purchases/${id}`); S.rec = r;
   openModal(`${r.purchase_no} · Purchase`, `${recordHeaderHtml(r, "purchase")}
     <div class="table-wrap"><table class="pf-table"><thead><tr><th>#</th><th>Product</th><th class="num">Qty</th><th class="num">Unit cost</th><th class="num">Total</th><th class="num">In base</th></tr></thead>
-      <tbody>${r.lines.map(l => `<tr><td class="muted">${l.line_no}</td><td>${esc(l.item_name)}</td><td class="num">${qty(l.qty)} ${esc(l.uom)}${l.contents ? ` <span class="muted small">(${qty(l.contents)} ${esc(l.base_uom)} each)</span>` : ""}</td>
+      <tbody>${r.lines.map(l => `<tr><td class="muted">${l.line_no}</td><td>${esc(l.item_name)}</td><td class="num">${qty(l.qty)} ${esc(l.uom)}${l.contents ? ` <span class="muted small">(${l.pcs ? `${qty(l.pcs)} pcs × ${qty(l.contents / l.pcs)} ${esc(l.base_uom)}` : `${qty(l.contents)} ${esc(l.base_uom)} each`})</span>` : ""}</td>
         <td class="num">${costNum(l.unit_cost)}</td><td class="num">${costNum(l.amount)}</td><td class="num muted">${qty(l.base_qty)} ${esc(l.base_uom)}</td></tr>`).join("")}</tbody></table></div>
     <div class="pf-bottom"><div>${r.notes ? `<p class="muted">📝 ${esc(r.notes)}</p>` : ""}<div class="proof-grid">${r.attachments.map(a => `<div class="thumb"><a href="${fileUrl(a.id)}" target="_blank">${a.mime === "application/pdf" ? "PDF" : `<img src="${fileUrl(a.id)}" loading="lazy">`}</a></div>`).join("")}</div></div>${totalsHtml(r)}</div>
     ${recordActions(r, "purchase")}`, "", { wide: true });
@@ -2926,7 +2928,7 @@ async function recordForm(kind, id = null, phone = false) {
   let r = null;
   if (id) r = await api(`/${isP ? "purchases" : "expenses"}/${id}`);
   S.pf = { kind, id, phone, paid: r && r.status === "paid",
-    lines: isP ? (r ? r.lines.map(l => ({ item_id: l.item_id, uom: l.uom, qty: l.qty, unit_cost: l.unit_cost, contents: l.contents || "" })) : [blankPLine(), blankPLine()]) : [],
+    lines: isP ? (r ? r.lines.map(l => ({ item_id: l.item_id, uom: l.uom, qty: l.qty, unit_cost: l.unit_cost, contents: l.contents || "", _pcs: l.pcs || null })) : [blankPLine(), blankPLine()]) : [],
     items: !isP ? (r ? r.items.map(i => ({ ...i })) : []) : [],
     elines: !isP ? (r ? r.lines.map(l => ({ ...l })) : [{ category: "", remarks: "", amount: "" }]) : [] };
   const html = `<form id="pfForm" class="pform ${phone ? "boxy" : ""}" onsubmit="saveRecord(event)" autocomplete="off">
@@ -2979,21 +2981,63 @@ function pfUomsFor(item) {
   if (!item) return [];
   return [...new Set([...(item.purchase_uoms || []), ...(item.bulk_uoms || [])])].concat((item.purchase_uoms || []).length || (item.bulk_uoms || []).length ? [] : [item.base_uom]);
 }
+// how a line's contents are typed: box/case/tray = N pcs × g each; sack/bag = a weight in kg (or L)
+const WEIGHT_BULK = ["sack", "bag"];
+function pfMode(item, uom) {
+  if (!item || !uom || uomConv(uom, item.base_uom) !== null) return null;
+  const u = (S.popts.uoms || []).find(x => x.code === uom);
+  if (u && u.kind === "bulk") return WEIGHT_BULK.includes(uom) ? "weight" : "pcs";
+  return "one";
+}
+function pfBig(base) { return base === "g" ? ["kg", 1000] : base === "mL" ? ["L", 1000] : [base, 1]; }
+function pfPieceSize(item) {   // size of one piece inside a box: the product's own pack/block/kg
+  for (const u of item.purchase_uoms || []) {
+    const f = uomConv(u, item.base_uom); if (f) return f;
+    if (item.uom_contents && item.uom_contents[u]) return Number(item.uom_contents[u]);
+  }
+  return "";
+}
+function pfSetPcs(k, field, v) {
+  const l = S.pf.lines[k]; l[field] = v;
+  l.contents = Number(l.pcs) > 0 && Number(l.per) > 0 ? Number(l.pcs) * Number(l.per) : "";
+}
+function pfContentsCell(l, k, item) {
+  const mode = pfMode(item, l.uom), base = item ? item.base_uom : "";
+  if (!mode) return `<span class="muted small pl-nc">${item && l.uom && l.uom !== base ? `${qty(uomConv(l.uom, base))} ${esc(base)}` : ""}</span>`;
+  const num = (v, on, ph = "?") => `<input type="number" step="any" min="0" inputmode="decimal" value="${v}" placeholder="${ph}" oninput="${on}">`;
+  if (mode === "pcs") {
+    const rem = item.uom_contents && item.uom_contents[l.uom], rpcs = item.bulk_pcs && item.bulk_pcs[l.uom];
+    if (l.pcs === undefined) {
+      let pcs, per;
+      if (l.contents) {            // an existing line
+        pcs = l._pcs || ""; per = pcs ? Number(l.contents) / Number(pcs) : "";
+        if (!pcs) { const ps = pfPieceSize(item); if (ps) { pcs = +(Number(l.contents) / ps).toFixed(3); per = ps; } else { pcs = 1; per = Number(l.contents); } }
+      } else { pcs = rpcs || ""; per = rpcs && rem ? Number(rem) / Number(rpcs) : pfPieceSize(item); }
+      l.pcs = pcs; l.per = per; pfSetPcs(k, "pcs", pcs);
+    }
+    return `<span class="pl-contents two">${num(l.pcs, `pfSetPcs(${k},'pcs',this.value)`)}<small>pcs ×</small>${num(l.per, `pfSetPcs(${k},'per',this.value)`)}<small>${esc(base)} each</small></span>`;
+  }
+  if (mode === "weight") {
+    const [big, f] = pfBig(base);
+    if (!l.contents && item.uom_contents && item.uom_contents[l.uom]) l.contents = item.uom_contents[l.uom];
+    const shown = l.contents ? Number(l.contents) / f : "";
+    return `<span class="pl-contents">${num(shown, `S.pf.lines[${k}].contents=this.value===''?'':Number(this.value)*${f}`)}<small>${esc(big)} / ${esc(l.uom)}</small></span>`;
+  }
+  if (!l.contents && item.uom_contents && item.uom_contents[l.uom]) l.contents = item.uom_contents[l.uom];
+  return `<span class="pl-contents">${num(l.contents, `S.pf.lines[${k}].contents=this.value`)}<small>${esc(base)} / ${esc(l.uom)}</small></span>`;
+}
 function pfDrawLines() {
   const mats = materials().filter(i => i.active);
   $("#pfLines").innerHTML = `<div class="pl-head"><span>Product</span><span>Bought as</span><span>Qty</span><span>Contents</span><span>Unit cost</span><span class="num">Total</span><span></span></div>`
     + S.pf.lines.map((l, k) => {
       const item = S.items.find(i => i.id === Number(l.item_id)), uoms = pfUomsFor(item);
       if (item && !uoms.includes(l.uom)) l.uom = uoms[0] || "";
-      const needC = item && l.uom && uomConv(l.uom, item.base_uom) === null;
-      if (needC && !l.contents && item.uom_contents && item.uom_contents[l.uom]) l.contents = item.uom_contents[l.uom];
       return `<div class="pl-row" data-k="${k}">
-        <select onchange="S.pf.lines[${k}].item_id=this.value; S.pf.lines[${k}].uom=''; S.pf.lines[${k}].contents=''; pfDrawLines()"><option value="">Choose a product</option>
+        <select onchange="Object.assign(S.pf.lines[${k}], { item_id: this.value, uom: '', contents: '', pcs: undefined, _pcs: null }); pfDrawLines()"><option value="">Choose a product</option>
           ${MAT_CATS.map(c => { const g = mats.filter(i => i.category === c || i.id === Number(l.item_id)).filter(i => i.category === c); return g.length ? `<optgroup label="${c}">${g.map(i => `<option value="${i.id}" ${i.id === Number(l.item_id) ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select>
-        <select onchange="S.pf.lines[${k}].uom=this.value; S.pf.lines[${k}].contents=''; pfDrawLines()" ${item ? "" : "disabled"}>${uoms.map(u => `<option ${u === l.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}</select>
+        <select onchange="Object.assign(S.pf.lines[${k}], { uom: this.value, contents: '', pcs: undefined, _pcs: null }); pfDrawLines()" ${item ? "" : "disabled"}>${uoms.map(u => `<option ${u === l.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}</select>
         <input type="number" step="any" min="0" inputmode="decimal" value="${l.qty}" oninput="S.pf.lines[${k}].qty=this.value; pfTotals()">
-        ${needC ? `<span class="pl-contents"><input type="number" step="any" min="0" inputmode="decimal" value="${l.contents}" placeholder="?" oninput="S.pf.lines[${k}].contents=this.value"><small>${esc(item.base_uom)} / ${esc(l.uom)}</small></span>`
-          : `<span class="muted small pl-nc">${item && l.uom && l.uom !== item.base_uom ? `${qty(uomConv(l.uom, item.base_uom))} ${esc(item.base_uom)}` : ""}</span>`}
+        ${pfContentsCell(l, k, item)}
         <input type="number" step="any" min="0" inputmode="decimal" value="${l.unit_cost}" placeholder="₱ per ${esc(l.uom || "unit")}" oninput="S.pf.lines[${k}].unit_cost=this.value; pfTotals()">
         <span class="num pl-tot" id="plt${k}"></span>
         <button type="button" class="rm" onclick="S.pf.lines.splice(${k},1); pfDrawLines()">×</button></div>`;
@@ -3047,7 +3091,7 @@ async function saveRecord(e) {
   const body = { date: f.date.value, supplier_id: Number(f.supplier_id.value) || null, receipt_type: f.receipt_type.value, receipt_number: f.receipt_number.value,
     payment: f.payment ? f.payment.value : "unpaid", remarks: f.remarks.value, discount: Number(f.discount.value || 0),
     attachments: (pickers.pf || []).map(({ preview, ...a }) => a) };
-  if (isP) body.items = S.pf.lines.filter(l => l.item_id).map(l => ({ item_id: Number(l.item_id), uom: l.uom, qty: Number(l.qty || 0), unit_cost: Number(l.unit_cost || 0), contents: l.contents ? Number(l.contents) : null }));
+  if (isP) body.items = S.pf.lines.filter(l => l.item_id).map(l => ({ item_id: Number(l.item_id), uom: l.uom, qty: Number(l.qty || 0), unit_cost: Number(l.unit_cost || 0), contents: l.contents ? Number(l.contents) : null, pcs: pfMode(S.items.find(i => i.id === Number(l.item_id)), l.uom) === "pcs" && Number(l.pcs) > 0 ? Number(l.pcs) : null }));
   else { body.items = S.pf.items.filter(i => i.item.trim()).map(i => ({ ...i, qty: Number(i.qty || 0), qty_per_bulk: Number(i.qty_per_bulk || 1), unit_cost: Number(i.unit_cost || 0) }));
          body.lines = S.pf.elines.filter(l => l.category || l.amount).map(l => ({ category: l.category, remarks: l.remarks || "", amount: Number(l.amount || 0) })); }
   btn.disabled = true; btn.textContent = "Saving…";
