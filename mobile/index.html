@@ -177,7 +177,7 @@
   #toast.show { transform: translateX(-50%); }
   /* sidebar group headers */
   body:not(.mobile) nav.tabs .grp { font-size: 10.5px; letter-spacing: .12em; font-weight: 600; color: #a08a74; padding: 12px 12px 4px;
-    white-space: nowrap; height: 30px; position: relative; }
+    white-space: nowrap; height: 30px; position: relative; text-transform: uppercase; }
   body:not(.mobile) nav.tabs .grp span { opacity: 0; transition: opacity .18s ease; }
   body:not(.mobile) nav.tabs .grp::before { content: ""; position: absolute; left: 14px; right: 14px; top: 17px; height: 1px; background: rgba(68, 49, 40, .12); transition: opacity .18s; }
   body:not(.mobile) nav.tabs:hover .grp span, body:not(.mobile) nav.tabs:focus-within .grp span { opacity: 1; transition-delay: .08s; }
@@ -967,11 +967,12 @@ const isSellable = i => SELL_CATS.includes(i.category);
 const REFRESH_MS = 15000;
 
 const NAV_GROUPS = [
-  ["DASHBOARD", [["dashboard", "Dashboard"], ["sales", "Sales"], ["schedule", "Schedule"]]],
-  ["CLIENTS", [["customers", "Customers"], ["resellers", "Resellers"]]],
-  ["FINANCE", [["reconciliation", "Reconciliation"], ["receivables", "Receivables"], ["vouchering", "Vouchering"], ["replenishment", "Replenishment"]]],
-  ["OPERATIONS", [["products", "Products"], ["recipes", "Recipes"], ["materials", "Product List"], ["suppliers", "Suppliers"], ["purchases", "Purchases"], ["expenses", "Expenses"], ["inventory", "Inventory"]]],
-  ["SYSTEM", [["settings", "Settings"], ["system", "System"]]],
+  ["Overview", [["dashboard", "Dashboard"], ["schedule", "Schedule"]]],
+  ["Commerce", [["sales", "Sales"], ["customers", "Customers"], ["resellers", "Resellers"]]],
+  ["Products & Recipes", [["products", "Products"], ["materials", "Ingredients"], ["recipes", "Recipes"]]],
+  ["Purchasing & Inventory", [["inventory", "Inventory"], ["purchases", "Purchases"], ["suppliers", "Suppliers"]]],
+  ["Finance", [["receivables", "Receivables"], ["reconciliation", "Reconciliation"], ["expenses", "Expenses"], ["vouchering", "Payment Vouchers"], ["replenishment", "Replenishment"]]],
+  ["Administration", [["settings", "Settings"], ["system", "System"]]],
 ];
 const TABS = MODE === "mobile"
   ? [["schedule", "Schedule"], ["pos", "POS"], ["make", "Prod"], ["recipe", "Recipe"], ["buy", "Stock In"], ["expense", "Expense"], ["count", "Inventory"], ["notifs", "Notifs"]]
@@ -2723,7 +2724,7 @@ async function viewProductList() {
   const list = materials().filter(i => (f.status === "all" || i.active) && (!f.cat || i.category === f.cat) &&
     (!q || (i.name + " " + i.category + " " + matNo(i.id)).toLowerCase().includes(q)));
   $("#view").innerHTML = `
-    <div class="section-title"><h2 class="serif">Product List</h2><button class="btn" onclick="materialForm()">+ New Product</button></div>
+    <div class="section-title"><h2 class="serif">Ingredients</h2><button class="btn" onclick="materialForm()">+ New Product</button></div>
     <div class="pf-toolbar">
       <input class="pf-search" placeholder="Search" value="${esc(f.q)}" oninput="S.matF.q=this.value; clearTimeout(S._pfq); S._pfq=setTimeout(refresh, 300)">
       ${pfSelect("matF", "cat", [["", "All categories"], ...MAT_CATS.map(c => [c, c])])}
@@ -2914,7 +2915,7 @@ async function voidRecord(kind, id) {
 }
 async function changeRecordPayment(kind, id, cur) {
   const next = cur === "gino" ? "unpaid" : "gino";
-  if (!confirm(`Change payment to ${S.popts.record_payments[next]}? ${next === "gino" ? "It moves to Replenishment (Gino gets paid back)." : "It moves to Vouchering (pay the supplier)."}`)) return;
+  if (!confirm(`Change payment to ${S.popts.record_payments[next]}? ${next === "gino" ? "It moves to Replenishment (Gino gets paid back)." : "It moves to Payment Vouchers (pay the supplier)."}`)) return;
   try { await api(`/${kind === "purchase" ? "purchases" : "expenses"}/${id}/payment`, { method: "POST", body: { payment: next } });
     toast("Payment changed"); kind === "purchase" ? openPurchase(id) : openExpense(id); refresh(); }
   catch (ex) { toast(ex.message, true); }
@@ -3130,7 +3131,7 @@ async function voucherPage(kind) {
   const ccOut = rep ? await api(`/vouchers/outstanding?mode=replenishment&source=credit_card`) : [];
   const showCC = rep && (ccOut.length || f.source === "credit_card");
   $("#view").innerHTML = `
-    <div class="section-title"><h2 class="serif">${rep ? "Replenishment" : "Vouchering"}</h2><button class="btn" onclick="voucherForm('${kind}')">+ New ${rep ? "Replenishment" : "Voucher"}</button></div>
+    <div class="section-title"><h2 class="serif">${rep ? "Replenishment" : "Payment Vouchers"}</h2><button class="btn" onclick="voucherForm('${kind}')">+ New ${rep ? "Replenishment" : "Voucher"}</button></div>
     ${showCC ? `<div class="seg" style="margin-bottom:12px">${Object.entries(S.popts.rep_sources).map(([k, l]) => `<button class="${f.source === k ? "on" : ""}" onclick="S.repF.source='${k}'; refresh()">${l}</button>`).join("")}</div>` : ""}
     ${rep ? `<div class="pf-cards"><div class="pf-card"><span>Waiting to be paid back to ${S.popts.rep_sources[f.source]}</span><b>${money2(out.reduce((s, o) => s + o.balance, 0))}</b><small>${out.length} record${out.length === 1 ? "" : "s"}</small></div></div>` : ""}
     ${pfToolbar(key, pfSelect(key, "status", [["", "All statuses"], ["open", "Open"], ["void", "Void"]]))}
