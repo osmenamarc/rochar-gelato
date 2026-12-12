@@ -1277,6 +1277,9 @@ class MaterialIn(BaseModel):
     bulk_uoms: List[str] = []
     active: bool = True
     opening_cost: Optional[float] = None     # starting cost per base unit, used until (and before) the first purchase
+    size_uom: str = ""                       # "Specify unit size": 1 pack of ___ g  ('' = off)
+    price_basis: str = ""                    # Basis of Price: '' = per unit bought (Individual / Bulk UOM); or a weight/volume (per kg)
+    location: str = ""
 
 
 def validate_material(cur, p: MaterialIn):
@@ -1297,6 +1300,21 @@ def validate_material(cur, p: MaterialIn):
     p.bulk_uoms = [c for c in allu if uoms[c]["kind"] == "bulk"]
     if not allu:
         raise HTTPException(400, "Choose at least one way this product can be bought.")
+    if not p.purchase_uoms:
+        raise HTTPException(400, "Choose the Individual UOM.")
+    ind = p.purchase_uoms[0]
+    p.size_uom = (p.size_uom or "").strip()
+    if convert_factor(uoms, ind, p.base_uom) is not None or uoms[ind]["kind"] == "measure":
+        p.size_uom = ""                      # kg, L… are already a weight/volume
+    if p.size_uom and (p.size_uom not in uoms or uoms[p.size_uom]["kind"] != "measure"):
+        raise HTTPException(400, "The Size UOM must be a weight or volume (g, kg, mL, L).")
+    ok_base = p.base_uom == ind or convert_factor(uoms, ind, p.base_uom) is not None or (p.size_uom and convert_factor(uoms, p.size_uom, p.base_uom) is not None)
+    if not ok_base:
+        raise HTTPException(400, f"Basis of Usage must be {ind}" + (f" or a {p.size_uom} unit" if p.size_uom else " — or turn on “Specify unit size” to count it by weight/volume") + ".")
+    p.price_basis = (p.price_basis or "").strip()
+    if p.price_basis and convert_factor(uoms, p.price_basis, p.base_uom) is None:
+        raise HTTPException(400, f"Basis of Price must be the unit bought or a unit that converts to {p.base_uom}.")
+    p.location = (p.location or "").strip()
 
 
 @api.post("/materials")
@@ -1306,10 +1324,11 @@ def create_material(p: MaterialIn):
         cur.execute("SELECT 1 FROM items WHERE lower(name) = lower(%s) AND category = ANY(%s);", (p.name.strip(), list(MATERIAL_CATEGORIES)))
         if cur.fetchone():
             raise HTTPException(409, "A product with that name already exists — a product should exist only once.")
-        cur.execute("""INSERT INTO items (name, category, variant, base_uom, base_unit, content_qty, purchase_uoms, bulk_uoms, active, opening_cost, unit_cost)
-                       VALUES (%s, %s, '', %s, %s, 1, %s, %s, %s, %s, COALESCE(%s, 0)) RETURNING id;""",
+        cur.execute("""INSERT INTO items (name, category, variant, base_uom, base_unit, content_qty, purchase_uoms, bulk_uoms, active, opening_cost, unit_cost,
+                                          size_uom, price_basis, location)
+                       VALUES (%s, %s, '', %s, %s, 1, %s, %s, %s, %s, COALESCE(%s, 0), %s, %s, %s) RETURNING id;""",
                     (p.name.strip(), p.category, p.base_uom, p.base_uom, json.dumps(p.purchase_uoms), json.dumps(p.bulk_uoms), p.active,
-                     p.opening_cost, p.opening_cost))
+                     p.opening_cost, p.opening_cost, p.size_uom, p.price_basis, p.location))
         mid = cur.fetchone()["id"]
         refresh_costs(cur)
         return {"id": mid}
@@ -1332,9 +1351,10 @@ def update_material(item_id: int, p: MaterialIn):
             if cur.fetchone():
                 raise HTTPException(400, f"The Base UOM can't change from {old['base_uom']} once this product has purchases — its cost and stock are counted in {old['base_uom']}.")
         cur.execute("""UPDATE items SET name = %s, category = %s, base_uom = %s, base_unit = %s, content_qty = 1,
-                       purchase_uoms = %s, bulk_uoms = %s, active = %s, opening_cost = %s WHERE id = %s;""",
+                       purchase_uoms = %s, bulk_uoms = %s, active = %s, opening_cost = %s,
+                       size_uom = %s, price_basis = %s, location = %s WHERE id = %s;""",
                     (p.name.strip(), p.category, p.base_uom, p.base_uom, json.dumps(p.purchase_uoms), json.dumps(p.bulk_uoms), p.active,
-                     p.opening_cost, item_id))
+                     p.opening_cost, p.size_uom, p.price_basis, p.location, item_id))
         refresh_costs(cur)
         return {"ok": True}
 
@@ -1508,7 +1528,10 @@ def compute_purchase_lines(cur, items: List[PurchaseItemIn]):
                 raise HTTPException(400, f"Line {n}: how many {base} are in one {it.uom} of {m['name']}?")
             contents = float(it.contents)
             f = contents
-        total = round(it.qty * it.unit_cost, 2)
+        pb = (m.get("price_basis") or "").strip()
+        fb = convert_factor(uoms, pb, base) if pb else None
+        # Basis of Price: unit cost per kg (etc.) → total = weight bought × cost per kg; else per unit bought
+        total = round(it.qty * f / fb * it.unit_cost, 2) if fb else round(it.qty * it.unit_cost, 2)
         subtotal += total
         pcs = float(it.pcs) if contents and it.pcs and it.pcs > 0 else None
         out.append({"line_no": n, "item_id": m["id"], "item_name": m["name"], "uom": it.uom, "qty": it.qty, "unit_cost": it.unit_cost,

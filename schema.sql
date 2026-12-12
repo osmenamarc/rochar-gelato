@@ -961,3 +961,37 @@ BEGIN
   END IF;
   INSERT INTO app_secrets (key, value) VALUES ('bulk_uoms_2026_12_12', now()::text);
 END $$;
+
+
+-- v27: Product List form like Yappari — one Individual UOM, optional unit size (Size UOM), Bulk UOMs that hold
+-- N individual units, Basis of Usage (= base_uom) and Basis of Price.
+ALTER TABLE items ADD COLUMN IF NOT EXISTS size_uom    TEXT NOT NULL DEFAULT '';   -- '' = no unit size; else "1 pack of ___ g"
+ALTER TABLE items ADD COLUMN IF NOT EXISTS price_basis TEXT NOT NULL DEFAULT '';   -- '' = per unit bought; else a weight/volume, e.g. kg
+ALTER TABLE items ADD COLUMN IF NOT EXISTS location    TEXT NOT NULL DEFAULT '';
+DO $$
+DECLARE r RECORD; ind TEXT; f NUMERIC; b TEXT; c NUMERIC;
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_secrets WHERE key = 'yappari_form_2026_12_12') THEN RETURN; END IF;
+  FOR r IN SELECT * FROM items WHERE category IN ('Raw Material', 'Packaging') LOOP
+    ind := r.purchase_uoms->>0;
+    IF ind IS NULL THEN        -- bought by bulk only: the individual unit becomes kg / L / the base unit
+      ind := CASE r.base_uom WHEN 'g' THEN 'kg' WHEN 'mL' THEN 'L' ELSE r.base_uom END;
+      UPDATE items SET purchase_uoms = jsonb_build_array(ind) WHERE id = r.id;
+    END IF;
+    SELECT CASE WHEN u.base_code = r.base_uom THEN u.factor
+                WHEN ind = r.base_uom THEN 1 END INTO f FROM uoms u WHERE u.code = ind;
+    IF f IS NULL AND ind = r.base_uom THEN f := 1; END IF;
+    IF f IS NULL THEN          -- a count unit with a size, e.g. 1 pack of 2400 g
+      UPDATE items SET size_uom = r.base_uom WHERE id = r.id;
+      f := NULLIF((r.uom_contents->>ind)::numeric, 0);
+    END IF;
+    -- bulk units now hold N individual units (1 sack = 50 kg, 1 box = 8 blocks)
+    FOR b IN SELECT jsonb_array_elements_text(r.bulk_uoms) LOOP
+      c := (r.uom_contents->>b)::numeric;
+      IF c IS NOT NULL AND f IS NOT NULL AND f > 0 AND NOT (r.bulk_pcs ? b) THEN
+        UPDATE items SET bulk_pcs = bulk_pcs || jsonb_build_object(b, ROUND(c / f, 3)) WHERE id = r.id;
+      END IF;
+    END LOOP;
+  END LOOP;
+  INSERT INTO app_secrets (key, value) VALUES ('yappari_form_2026_12_12', now()::text);
+END $$;

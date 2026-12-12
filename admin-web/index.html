@@ -888,6 +888,43 @@
   body.mobile dialog[open] { animation: sheetIn .55s var(--lux); }
   #toast { transition: opacity .35s ease, transform .45s var(--lux); }
 
+  /* ---------- Product form (same layout as Yappari) ---------- */
+  .invis { visibility: hidden; }
+  .mf-top { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; }
+  .mf-photo { display: flex; gap: 12px; align-items: center; min-height: 42px; }
+  .mf-photo .pthumb { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; }
+  .uploader { display: inline-flex; align-items: center; gap: 8px; height: 40px; border: 1px dashed var(--border); border-radius: 10px; padding: 0 14px; cursor: pointer; font-size: 13.5px; font-weight: 500; white-space: nowrap; transition: border-color .2s, background-color .2s; }
+  .uploader:hover { border-color: var(--gold); background: #faf6f1; }
+  .mf-hint { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .mf-sw { display: inline-flex; align-items: center; gap: 10px; min-height: 42px; cursor: pointer; }
+  .mf-sw b { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .mf-sw input:checked ~ * , .mf-sw:has(input:checked) b { color: var(--accent); }
+  .mf-sw.dis { opacity: .5; cursor: default; }
+  .mf-box { margin-top: 20px; border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px 6px; background: #fff; }
+  .mf-box h3 { margin: 0 0 4px; font-size: 22px; font-weight: 700; }
+  .mf-sub { padding: 16px 0 18px; }
+  .mf-sub + .mf-sub { border-top: 1px solid var(--border); }
+  .mf-sub h4 { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; font-size: 16px; font-weight: 600; color: var(--ink); text-transform: none; letter-spacing: 0; }
+  .mf-sub h4 .mf-sw { min-height: 0; }
+  .mf-indrow { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .mf-indrow .mf-indu { width: 260px; } .mf-indrow .mf-sizebox { width: 150px; }
+  .mf-indrow .field { margin-bottom: 0; }
+  .mf-pvwrap { margin-top: 12px; padding: 12px 14px 14px; border-radius: 10px; background: #faf6f1; }
+  .mf-pvlabel { font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
+  .mf-pv { width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 10px; border-collapse: separate; }
+  .mf-pv th { font-size: 11.5px; color: var(--muted); font-weight: 500; padding: 8px 10px; text-align: left; }
+  .mf-pv td { padding: 8px 10px; border: 0; white-space: nowrap; vertical-align: middle; }
+  .mf-pv input { padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+  .msel { position: relative; }
+  .msel-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; font: inherit; text-align: left; cursor: pointer; }
+  .msel-btn::after { content: ""; width: 12px; height: 8px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23322218' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center; opacity: .75; }
+  .msel.open .msel-btn { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+  .msel-pop { display: none; position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; background: #fff; border: 1px solid #efe7de; border-radius: 12px; box-shadow: 0 18px 48px rgba(50,34,24,.18); padding: 6px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .msel.open .msel-pop { display: grid; animation: csIn .32s var(--lux); }
+  .msel-o { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  .msel-o:hover { background: #f6f0ea; } .msel-o input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+  .per-sel { display: flex; align-items: center; gap: 8px; } .per-sel > span { color: var(--muted); } .per-sel select, .per-sel .cs-btn { flex: 1; min-width: 0; }
+  @media (max-width: 760px) { .mf-top { grid-template-columns: 1fr; } .mf-indrow .mf-indu, .mf-indrow .mf-sizebox { width: 100%; } .mf-pvwrap { overflow-x: auto; } }
   /* ---------- Custom dropdown (replaces the browser's own) ---------- */
   .cs-hidden { position: absolute !important; opacity: 0 !important; pointer-events: none !important; width: 1px !important; height: 1px !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; border: 0 !important; overflow: hidden; }
   .cs-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; cursor: pointer; background-color: #fff;
@@ -2780,31 +2817,142 @@ function uomChecks(name, kinds, selected) {
   return `<div class="uom-checks">${S.popts.uoms.filter(u => kinds.includes(u.kind)).map(u =>
     `<label><input type="checkbox" name="${name}" value="${esc(u.code)}" ${selected.includes(u.code) ? "checked" : ""}><span>${esc(u.code)}</span></label>`).join("")}</div>`;
 }
+// ---- Product form — same layout as Yappari: Individual UOM (+ unit size), Bulk, Reports (Basis of Usage / Price)
+const uomKind = c => ((S.popts.uoms || []).find(u => u.code === c) || {}).kind;
+const isMeasU = c => uomKind(c) === "measure";
+const measOf = c => (S.popts.uoms || []).filter(u => u.kind === "measure" && uomConv(u.code, c) !== null).map(u => u.code);   // g → g, kg
+const dimWord = c => { const b = ((S.popts.uoms || []).find(u => u.code === c) || {}).base_code; return b === "g" ? "Weight" : b === "mL" ? "Volume" : "Unit"; };
+let MF = null;
 function materialForm(id = null) {
   const i = id ? S.items.find(x => x.id === id) : null;
   S.pendingPhoto = null; EDIT = null;
-  openModal(i ? `Edit ${i.name}` : "New Product", `
-    <form id="matForm" onsubmit="saveMaterial(event, ${id || "null"})" autocomplete="off">
-      ${photoEditor(i)}
-      <div class="grid2">
-        <label class="field"><span>Product name *</span><input name="name" value="${esc(i ? i.name : "")}" required placeholder="e.g. Bearbrand Milk Powder"></label>
-        <label class="field"><span>Category *</span><select name="category">${MAT_CATS.map(c => `<option ${i && i.category === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
-        <label class="field"><span>Base UOM * <small class="muted">— cost, recipes and counts use this</small></span><select name="base_uom">
-          ${S.popts.uoms.filter(u => u.kind !== "bulk").map(u => `<option value="${esc(u.code)}" ${(i ? i.base_uom : "g") === u.code ? "selected" : ""}>${esc(u.code)} · ${esc(u.name)}</option>`).join("")}</select></label>
-        <label class="field"><span>Status</span><select name="active"><option value="1">Active</option><option value="0" ${i && !i.active ? "selected" : ""}>Inactive</option></select></label>
-        <label class="field"><span>Starting cost per base unit (₱)</span><input name="opening_cost" type="number" step="any" min="0" inputmode="decimal" value="${i && i.opening_cost != null ? i.opening_cost : ""}" placeholder="e.g. 0.3254 per g"></label>
+  const ind = i ? (i.purchase_uoms || [])[0] || "" : "";
+  MF = { id, used: !!(i && i.latest_purchase_no), ind, sizeOn: !!(i && i.size_uom), sizeUom: (i && i.size_uom) || "g",
+         bulkOn: !!(i && (i.bulk_uoms || []).length), bulks: i ? [...(i.bulk_uoms || [])] : [], base: i ? i.base_uom : "", baseTouched: !!i,
+         basis: i ? i.price_basis || "" : "", pv: { qty: 1, size: "", cost: "", bqty: 1, n: "", bsize: "", bcost: "" } };
+  const cats = [...new Set(materials().map(x => x.location).filter(Boolean))];
+  const meas = S.popts.uoms.filter(u => u.kind === "measure"), counts = S.popts.uoms.filter(u => u.kind === "count");
+  openModal(i ? "Edit product" : "New product", `
+    <form id="matForm" class="mf" onsubmit="saveMaterial(event, ${id || "null"})" autocomplete="off">
+      <div class="mf-top">
+        <label class="field"><span>Product Name *</span><input name="name" value="${esc(i ? i.name : "")}" required oninput="mfDraw()"></label>
+        <div class="field"><span>Product Photo <small class="muted">(optional)</small></span><div class="mf-photo">
+          <span id="photoPrev">${i && imgUrl(i) ? `<img class="pthumb" src="${imgUrl(i)}">` : ""}</span>
+          <label class="uploader">Choose photo<input type="file" accept="image/*" hidden onchange="pickPhoto(this)"></label>
+          ${i && imgUrl(i) ? `<button type="button" class="btn ghost sm" onclick="removePhoto(${i.id})">Remove</button>` : ""}</div></div>
+        <label class="field"><span>Category</span><select name="category">${MAT_CATS.map(c => `<option ${i && i.category === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+        <label class="field"><span>Location</span><input name="location" value="${esc(i ? i.location || "" : "")}" list="mfLocs"><datalist id="mfLocs">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist></label>
+        <label class="field"><span>Cost Price (₱) <small class="muted" id="mfCostPer"></small></span>
+          ${i && i.latest_purchase_no ? `<input value="${costNum(i.latest_price)}" disabled><small class="mf-hint">From the latest purchase (${esc(i.latest_purchase_no)})</small>`
+            : `<input name="opening_cost" type="number" step="any" min="0" inputmode="decimal" value="${i && i.opening_cost != null ? i.opening_cost : ""}"><small class="mf-hint">Replaced by the latest purchase once it's bought</small>`}</label>
+        <label class="field"><span>Product ID</span><input value="${i ? matNo(i.id) : ""}" placeholder="Assigned when saved" readonly></label>
+        <div class="field"><span>Status</span><label class="mf-sw"><span class="switch"><input type="checkbox" name="active" ${!i || i.active ? "checked" : ""} onchange="this.closest('.mf-sw').querySelector('b').textContent=this.checked?'Active':'Inactive'"><span></span></span><b>${!i || i.active ? "Active" : "Inactive"}</b></label></div>
       </div>
-      <div class="field"><span>Allowed Purchase UOMs *</span>${uomChecks("pu", ["measure", "count"], i ? i.purchase_uoms || [] : [])}</div>
-      <div class="field"><span>Allowed Bulk UOMs</span>${uomChecks("bu", ["bulk"], i ? i.bulk_uoms || [] : [])}</div>
+      <section class="mf-box">
+        <h3>Purchasing</h3>
+        <div class="mf-sub">
+          <h4>Individual</h4>
+          <div class="mf-indrow">
+            <label class="field mf-indu"><span>Individual UOM *</span><select id="mfInd" onchange="MF.ind=this.value; mfDraw()"><option value=""></option>
+              <optgroup label="Count">${counts.map(u => `<option ${u.code === ind ? "selected" : ""}>${esc(u.code)}</option>`).join("")}</optgroup>
+              <optgroup label="Measurement">${meas.map(u => `<option ${u.code === ind ? "selected" : ""}>${esc(u.code)}</option>`).join("")}</optgroup></select></label>
+            <div class="field"><span>Specify unit size</span><label class="mf-sw" id="mfSizeSw"><span class="switch"><input type="checkbox" id="mfSizeOn" ${MF.sizeOn ? "checked" : ""} onchange="MF.sizeOn=this.checked; mfDraw()"><span></span></span><b></b></label></div>
+            <label class="field mf-sizebox" id="mfSizeBox"><span>Size UOM</span><select id="mfSizeUom" onchange="MF.sizeUom=this.value; mfDraw()">${meas.map(u => `<option ${u.code === MF.sizeUom ? "selected" : ""}>${esc(u.code)}</option>`).join("")}</select></label>
+          </div>
+          <div class="mf-hint" id="mfSizeHint"></div>
+          <div class="mf-pvwrap"><div class="mf-pvlabel">Preview</div><div id="mfPvInd"></div></div>
+        </div>
+        <div class="mf-sub">
+          <h4>Bulk <label class="mf-sw"><span class="switch"><input type="checkbox" id="mfBulkOn" ${MF.bulkOn ? "checked" : ""} onchange="MF.bulkOn=this.checked; mfDraw()"><span></span></span><b></b></label></h4>
+          <div id="mfBulkBox">
+            <div class="field"><span>Bulk UOMs</span><div class="msel" id="mfMsel"><button type="button" class="msel-btn" onclick="event.stopPropagation(); this.parentElement.classList.toggle('open')"><span class="msel-v"></span></button>
+              <div class="msel-pop" onclick="event.stopPropagation()">${S.popts.uoms.filter(u => u.kind === "bulk").map(u => `<label class="msel-o"><input type="checkbox" value="${esc(u.code)}" ${MF.bulks.includes(u.code) ? "checked" : ""} onchange="MF.bulks=$$('#mfMsel input:checked').map(x=>x.value); mfDraw()"> ${esc(u.code)}</label>`).join("")}</div></div></div>
+            <div class="mf-pvwrap"><div class="mf-pvlabel">Preview</div><div id="mfPvBulk"></div></div>
+          </div>
+        </div>
+        <div class="mf-sub">
+          <h4>Reports</h4>
+          <div class="grid2">
+            <label class="field"><span>Basis of Usage *</span><select id="mfBase" onchange="MF.base=this.value; MF.baseTouched=true; mfDraw()"></select>
+              ${MF.used ? `<small class="mf-hint">🔒 Locked — already on purchases, and its stock history is counted in ${esc(MF.base)}.</small>` : `<small class="mf-hint">Recipes, stock counts and cost use this unit.</small>`}</label>
+            <label class="field"><span>Basis of Price</span><div class="per-sel"><span>per</span><select id="mfBasis" onchange="MF.basis=this.value; mfDraw()"></select></div></label>
+          </div>
+        </div>
+      </section>
       <div class="form-error" id="matErr"></div>
-      <div class="row edit-actions"><span style="flex:1"></span><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn">Save</button></div>
-    </form>`);
+      <div class="row edit-actions"><span style="flex:1"></span><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn">${i ? "Save changes" : "Add product"}</button></div>
+    </form>`, "", { wide: true });
+  $("#modal").addEventListener("click", () => { const m = $("#mfMsel"); if (m) m.classList.remove("open"); });
+  mfDraw();
+}
+function mfFill(sel, opts, want) {
+  const el = $(sel); if (!el) return;
+  el.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}" ${v === want ? "selected" : ""}>${esc(t)}</option>`).join("");
+  if (!opts.some(o => o[0] === want)) el.value = opts.length ? opts[0][0] : "";
+  return el.value;
+}
+// what one individual unit holds in the basis of usage (null = typed on each purchase)
+function mfPerInd() {
+  if (!MF.ind || !MF.base) return null;
+  const f = uomConv(MF.ind, MF.base); if (f !== null) return f;
+  return MF.ind === MF.base ? 1 : null;
+}
+function mfDraw() {
+  if (!$("#matForm")) return;
+  const ind = MF.ind, sizeApplies = ind && !isMeasU(ind), on = sizeApplies && MF.sizeOn;
+  const sw = $("#mfSizeOn"); sw.disabled = !sizeApplies; $("#mfSizeSw").classList.toggle("dis", !sizeApplies); $("#mfSizeSw b").textContent = on ? "On" : "Off";
+  $("#mfSizeBox").classList.toggle("invis", !on);
+  $("#mfSizeHint").textContent = !ind ? "" : !sizeApplies ? `${ind} is already a ${dimWord(ind).toLowerCase()}` : on ? `1 ${ind} of ___ ${MF.sizeUom}` : `Just 1 ${ind}`;
+  $("#mfBulkOn").closest(".mf-sw").querySelector("b").textContent = MF.bulkOn ? "On" : "Off";
+  $("#mfBulkBox").classList.toggle("hidden", !MF.bulkOn);
+  $("#mfMsel .msel-v").textContent = MF.bulks.length ? MF.bulks.join(", ") : "Select bulk units";
+  // Basis of Usage: the individual unit, or a weight/volume it (or its size) converts to
+  const measU = [...new Set([...(isMeasU(ind) ? measOf(ind) : []), ...(on ? measOf(MF.sizeUom) : [])])].filter(u => u !== ind);
+  const common = [...(ind ? [[ind, `Individual UOM – ${ind}`]] : []), ...measU.map(u => [u, `${dimWord(u)} – ${u}`])];
+  const cOpts = common.slice(); if (MF.base && !cOpts.some(o => o[0] === MF.base)) cOpts.push([MF.base, `Current – ${MF.base}`]);
+  MF.base = mfFill("#mfBase", cOpts, MF.baseTouched ? MF.base : (on ? MF.sizeUom : ind));
+  $("#mfBase").disabled = MF.used;
+  // Basis of Price: per unit bought, or per weight/volume of the basis of usage
+  const bl = MF.bulkOn ? MF.bulks : [];
+  const pOpts = [["", ind ? `${bl.length ? "Individual / Bulk UOM" : "Individual UOM"} – ${[ind, ...bl].join(", ")}` : "Unit bought"],
+    ...(MF.base && isMeasU(MF.base) ? measOf(MF.base).map(u => [u, `${dimWord(u)} – ${u}`]) : [])];
+  MF.basis = mfFill("#mfBasis", pOpts, MF.basis);
+  $("#mfCostPer") && ($("#mfCostPer").textContent = MF.base ? `per ${MF.base}` : "");
+  mfPreview();
+}
+// Previews: the purchase row exactly as it will look when buying this product
+function mfPreview() {
+  const ind = MF.ind, B = MF.base, on = ind && !isMeasU(ind) && MF.sizeOn, P = MF.pv;
+  const n = (v, k, w = 70) => `<input type="number" step="any" min="0" inputmode="decimal" value="${v}" style="width:${w}px" oninput="MF.pv.${k}=this.value; mfPvTotals()">`;
+  const per = MF.basis || null;
+  const head = `<thead><tr><th>Qty</th><th>UOM</th><th>Contents</th><th>Unit cost (₱)</th><th class="num">Total cost</th></tr></thead>`;
+  if (!ind || !B) { $("#mfPvInd").innerHTML = `<span class="muted">${!ind ? "Choose the Individual UOM" : "Choose the Basis of Usage (under Reports)"}</span>`; $("#mfPvBulk").innerHTML = ""; return; }
+  const sizeCell = on ? `${n(P.size, "size")} <small>${esc(MF.sizeUom)}</small>` : uomConv(ind, B) !== null && ind !== B ? `<small class="muted">= ${qty(uomConv(ind, B))} ${esc(B)}</small>` : `<small class="muted">—</small>`;
+  $("#mfPvInd").innerHTML = `<table class="mf-pv">${head}<tbody><tr><td>${n(P.qty, "qty", 56)}</td><td><b>${esc(ind)}</b></td><td>${sizeCell}</td>
+    <td>${n(P.cost, "cost", 90)} <small class="muted">per ${esc(per || ind)}</small></td><td class="num" id="mfPvT1">—</td></tr></tbody></table>`;
+  const bl = MF.bulkOn ? MF.bulks : [];
+  $("#mfPvBulk").innerHTML = !bl.length ? `<span class="muted">Select bulk units</span>` : `<table class="mf-pv">${head}<tbody><tr><td>${n(P.bqty, "bqty", 56)}</td><td><b>${esc(bl[0])}</b></td>
+    <td>${n(P.n, "n", 56)} <small>${esc(ind)}</small>${on ? ` × ${n(P.bsize, "bsize")} <small>${esc(MF.sizeUom)}</small>` : ""}</td>
+    <td>${n(P.bcost, "bcost", 90)} <small class="muted">per ${esc(per || bl[0])}</small></td><td class="num" id="mfPvT2">—</td></tr></tbody></table>`;
+  mfPvTotals();
+}
+function mfPvTotals() {
+  const P = MF.pv, ind = MF.ind, B = MF.base, on = ind && !isMeasU(ind) && MF.sizeOn;
+  const perInd = on ? Number(P.size || 0) * (uomConv(MF.sizeUom, B) || 0) : (uomConv(ind, B) ?? (ind === B ? 1 : 0));
+  const fb = MF.basis ? uomConv(MF.basis, B) : null;
+  const t1 = fb ? Number(P.qty || 0) * perInd / fb * Number(P.cost || 0) : Number(P.qty || 0) * Number(P.cost || 0);
+  const perIndB = on ? Number(P.bsize || 0) * (uomConv(MF.sizeUom, B) || 0) : perInd;
+  const t2 = fb ? Number(P.bqty || 0) * Number(P.n || 0) * perIndB / fb * Number(P.bcost || 0) : Number(P.bqty || 0) * Number(P.bcost || 0);
+  if ($("#mfPvT1")) $("#mfPvT1").textContent = t1 ? costNum(t1) : "—";
+  if ($("#mfPvT2")) $("#mfPvT2").textContent = t2 ? costNum(t2) : "—";
 }
 async function saveMaterial(e, id) {
   e.preventDefault(); const f = e.target, err = $("#matErr"); err.textContent = "";
-  const body = { name: f.name.value, category: f.category.value, base_uom: f.base_uom.value, active: f.active.value === "1",
-    opening_cost: f.opening_cost.value === "" ? null : Number(f.opening_cost.value),
-    purchase_uoms: $$("[name=pu]:checked", f).map(x => x.value), bulk_uoms: $$("[name=bu]:checked", f).map(x => x.value) };
+  if (MF.bulkOn && !MF.bulks.length) { err.textContent = "Select at least one Bulk UOM, or turn Bulk off."; return; }
+  const on = MF.ind && !isMeasU(MF.ind) && MF.sizeOn;
+  const body = { name: f.name.value, category: f.category.value, location: f.location.value, base_uom: MF.base, active: f.active.checked,
+    opening_cost: f.opening_cost ? (f.opening_cost.value === "" ? null : Number(f.opening_cost.value)) : (S.items.find(x => x.id === id) || {}).opening_cost ?? null,
+    purchase_uoms: MF.ind ? [MF.ind] : [], bulk_uoms: MF.bulkOn ? MF.bulks : [], size_uom: on ? MF.sizeUom : "", price_basis: MF.basis || "" };
   try {
     const r = id ? await api(`/materials/${id}`, { method: "PUT", body }) : await api("/materials", { method: "POST", body });
     const mid = id || r.id;
@@ -2908,7 +3056,7 @@ async function openPurchase(id) {
   const r = await api(`/purchases/${id}`); S.rec = r;
   openModal(`${r.purchase_no} · Purchase`, `${recordHeaderHtml(r, "purchase")}
     <div class="table-wrap"><table class="pf-table"><thead><tr><th>#</th><th>Product</th><th class="num">Qty</th><th class="num">Unit cost</th><th class="num">Total</th><th class="num">In base</th></tr></thead>
-      <tbody>${r.lines.map(l => `<tr><td class="muted">${l.line_no}</td><td>${esc(l.item_name)}</td><td class="num">${qty(l.qty)} ${esc(l.uom)}${l.contents ? ` <span class="muted small">(${l.pcs ? `${qty(l.pcs)} pcs × ${qty(l.contents / l.pcs)} ${esc(l.base_uom)}` : `${qty(l.contents)} ${esc(l.base_uom)} each`})</span>` : ""}</td>
+      <tbody>${r.lines.map(l => `<tr><td class="muted">${l.line_no}</td><td>${esc(l.item_name)}</td><td class="num">${qty(l.qty)} ${esc(l.uom)}${l.contents ? ` <span class="muted small">(${l.pcs ? `${qty(l.pcs)} × ${qty(l.contents / l.pcs)} ${esc(l.base_uom)}` : `${qty(l.contents)} ${esc(l.base_uom)} each`})</span>` : ""}</td>
         <td class="num">${costNum(l.unit_cost)}</td><td class="num">${costNum(l.amount)}</td><td class="num muted">${qty(l.base_qty)} ${esc(l.base_uom)}</td></tr>`).join("")}</tbody></table></div>
     <div class="pf-bottom"><div>${r.notes ? `<p class="muted">📝 ${esc(r.notes)}</p>` : ""}<div class="proof-grid">${r.attachments.map(a => `<div class="thumb"><a href="${fileUrl(a.id)}" target="_blank">${a.mime === "application/pdf" ? "PDF" : `<img src="${fileUrl(a.id)}" loading="lazy">`}</a></div>`).join("")}</div></div>${totalsHtml(r)}</div>
     ${recordActions(r, "purchase")}`, "", { wide: true });
@@ -2952,7 +3100,6 @@ async function recordForm(kind, id = null, phone = false) {
   const html = `<form id="pfForm" class="pform ${phone ? "boxy" : ""}" onsubmit="saveRecord(event)" autocomplete="off">
     <div class="pf-sec"><h4>${isP ? "Purchase" : "Expense"} information</h4>
       <div class="pf-g3">
-        <label class="field"><span>${isP ? "Purchase" : "Expense"} ID</span><input value="${r ? esc(r[isP ? "purchase_no" : "expense_no"]) : "New"}" readonly></label>
         <label class="field"><span>Date *</span><input type="date" name="date" value="${r ? r.date : manilaToday()}"></label>
         <label class="field"><span>Payment *</span>${S.pf.paid ? `<input value="${esc(payLabel(r))}" readonly>` : `<select name="payment"><option value=""></option>${Object.entries(S.popts.record_payments).map(([k, l]) =>
           `<option value="${k}" ${r && r.payment === k ? "selected" : ""}>${l}</option>`).join("")}</select>`}</label>
@@ -2999,50 +3146,55 @@ function pfUomsFor(item) {
   if (!item) return [];
   return [...new Set([...(item.purchase_uoms || []), ...(item.bulk_uoms || [])])].concat((item.purchase_uoms || []).length || (item.bulk_uoms || []).length ? [] : [item.base_uom]);
 }
-// how a line's contents are typed: box/case/tray = N pcs × g each; sack/bag = a weight in kg (or L)
-const WEIGHT_BULK = ["sack", "bag"];
+// Purchase line contents, same as Yappari:
+//   Individual line: kg/L convert by themselves; a pack with a unit size asks "___ g" per pack.
+//   Bulk line: "___ pack" per box (× "___ g" each when the pack has a size).
 function pfMode(item, uom) {
-  if (!item || !uom || uomConv(uom, item.base_uom) !== null) return null;
-  const u = (S.popts.uoms || []).find(x => x.code === uom);
-  if (u && u.kind === "bulk") return WEIGHT_BULK.includes(uom) ? "weight" : "pcs";
-  return "one";
+  if (!item || !uom) return null;
+  if ((item.bulk_uoms || []).includes(uom)) return "bulk";
+  return uomConv(uom, item.base_uom) !== null ? null : "size";
 }
-function pfBig(base) { return base === "g" ? ["kg", 1000] : base === "mL" ? ["L", 1000] : [base, 1]; }
-function pfPieceSize(item) {   // size of one piece inside a box: the product's own pack/block/kg
-  for (const u of item.purchase_uoms || []) {
-    const f = uomConv(u, item.base_uom); if (f) return f;
-    if (item.uom_contents && item.uom_contents[u]) return Number(item.uom_contents[u]);
+function pfInd(item) { return (item.purchase_uoms || [])[0] || item.base_uom; }
+function pfSizeUom(item) { return item.size_uom || item.base_uom; }
+function pfIndFixed(item) { const f = uomConv(pfInd(item), item.base_uom); return f; }        // kg → 1000 g; null when it needs a size
+function pfLineCalc(l, item) {
+  const mode = pfMode(item, l.uom), sf = uomConv(pfSizeUom(item), item.base_uom) || 1;
+  if (mode === "size") l.contents = Number(l.size) > 0 ? Number(l.size) * sf : "";
+  if (mode === "bulk") {
+    const per = pfIndFixed(item) ?? (Number(l.size) > 0 ? Number(l.size) * sf : 0);
+    l.contents = Number(l.n) > 0 && per > 0 ? Number(l.n) * per : "";
   }
-  return "";
 }
-function pfSetPcs(k, field, v) {
-  const l = S.pf.lines[k]; l[field] = v;
-  l.contents = Number(l.pcs) > 0 && Number(l.per) > 0 ? Number(l.pcs) * Number(l.per) : "";
+function pfSet(k, field, v) {
+  const l = S.pf.lines[k], item = S.items.find(i => i.id === Number(l.item_id)); l[field] = v;
+  if (item) pfLineCalc(l, item); pfTotals();
 }
 function pfContentsCell(l, k, item) {
   const mode = pfMode(item, l.uom), base = item ? item.base_uom : "";
-  if (!mode) return `<span class="muted small pl-nc">${item && l.uom && l.uom !== base ? `${qty(uomConv(l.uom, base))} ${esc(base)}` : ""}</span>`;
-  const num = (v, on, ph = "?") => `<input type="number" step="any" min="0" inputmode="decimal" value="${v}" placeholder="${ph}" oninput="${on}">`;
-  if (mode === "pcs") {
-    const rem = item.uom_contents && item.uom_contents[l.uom], rpcs = item.bulk_pcs && item.bulk_pcs[l.uom];
-    if (l.pcs === undefined) {
-      let pcs, per;
-      if (l.contents) {            // an existing line
-        pcs = l._pcs || ""; per = pcs ? Number(l.contents) / Number(pcs) : "";
-        if (!pcs) { const ps = pfPieceSize(item); if (ps) { pcs = +(Number(l.contents) / ps).toFixed(3); per = ps; } else { pcs = 1; per = Number(l.contents); } }
-      } else { pcs = rpcs || ""; per = rpcs && rem ? Number(rem) / Number(rpcs) : pfPieceSize(item); }
-      l.pcs = pcs; l.per = per; pfSetPcs(k, "pcs", pcs);
+  if (!mode) return `<span class="muted small pl-nc">${item && l.uom && l.uom !== base ? `= ${qty(uomConv(l.uom, base))} ${esc(base)}` : ""}</span>`;
+  const num = (v, f) => `<input type="number" step="any" min="0" inputmode="decimal" value="${v}" placeholder="?" oninput="pfSet(${k},'${f}',this.value)">`;
+  const su = pfSizeUom(item), sf = uomConv(su, base) || 1, ind = pfInd(item), fixed = pfIndFixed(item);
+  const remInd = item.uom_contents && item.uom_contents[ind] ? Number(item.uom_contents[ind]) / sf : "";
+  if (l.n === undefined) {           // first draw of this line: fill from the saved line, or what was used last time
+    if (mode === "size") { l.n = null; l.size = l.contents ? Number(l.contents) / sf : remInd; }
+    else {
+      if (l.contents) {
+        l.n = l._pcs || (fixed ? +(Number(l.contents) / fixed).toFixed(3) : 1);
+        l.size = fixed ? "" : +(Number(l.contents) / l.n / sf).toFixed(4);
+      } else { l.n = (item.bulk_pcs && item.bulk_pcs[l.uom]) || ""; l.size = fixed ? "" : remInd; }
     }
-    return `<span class="pl-contents two">${num(l.pcs, `pfSetPcs(${k},'pcs',this.value)`)}<small>pcs ×</small>${num(l.per, `pfSetPcs(${k},'per',this.value)`)}<small>${esc(base)} each</small></span>`;
+    pfLineCalc(l, item);
   }
-  if (mode === "weight") {
-    const [big, f] = pfBig(base);
-    if (!l.contents && item.uom_contents && item.uom_contents[l.uom]) l.contents = item.uom_contents[l.uom];
-    const shown = l.contents ? Number(l.contents) / f : "";
-    return `<span class="pl-contents">${num(shown, `S.pf.lines[${k}].contents=this.value===''?'':Number(this.value)*${f}`)}<small>${esc(big)} / ${esc(l.uom)}</small></span>`;
-  }
-  if (!l.contents && item.uom_contents && item.uom_contents[l.uom]) l.contents = item.uom_contents[l.uom];
-  return `<span class="pl-contents">${num(l.contents, `S.pf.lines[${k}].contents=this.value`)}<small>${esc(base)} / ${esc(l.uom)}</small></span>`;
+  if (mode === "size") return `<span class="pl-contents">${num(l.size, "size")}<small>${esc(su)} / ${esc(l.uom)}</small></span>`;
+  return `<span class="pl-contents two">${num(l.n, "n")}<small>${esc(ind)}${fixed ? ` / ${esc(l.uom)}` : " ×"}</small>${fixed ? "" : `${num(l.size, "size")}<small>${esc(su)} each</small>`}</span>`;
+}
+function pfLineTotal(l) {
+  const item = S.items.find(i => i.id === Number(l.item_id));
+  const q = Number(l.qty || 0), c = Number(l.unit_cost || 0);
+  if (!item || !item.price_basis) return q * c;
+  const fb = uomConv(item.price_basis, item.base_uom); if (!fb) return q * c;
+  const per = l.contents ? Number(l.contents) : (uomConv(l.uom, item.base_uom) || 0);
+  return q * per / fb * c;
 }
 function pfDrawLines() {
   const mats = materials().filter(i => i.active);
@@ -3051,12 +3203,12 @@ function pfDrawLines() {
       const item = S.items.find(i => i.id === Number(l.item_id)), uoms = pfUomsFor(item);
       if (item && !uoms.includes(l.uom)) l.uom = uoms[0] || "";
       return `<div class="pl-row" data-k="${k}">
-        <select onchange="Object.assign(S.pf.lines[${k}], { item_id: this.value, uom: '', contents: '', pcs: undefined, _pcs: null }); pfDrawLines()"><option value="">Choose a product</option>
+        <select onchange="Object.assign(S.pf.lines[${k}], { item_id: this.value, uom: '', contents: '', n: undefined, size: '', _pcs: null }); pfDrawLines()"><option value="">Choose a product</option>
           ${MAT_CATS.map(c => { const g = mats.filter(i => i.category === c || i.id === Number(l.item_id)).filter(i => i.category === c); return g.length ? `<optgroup label="${c}">${g.map(i => `<option value="${i.id}" ${i.id === Number(l.item_id) ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select>
-        <select onchange="Object.assign(S.pf.lines[${k}], { uom: this.value, contents: '', pcs: undefined, _pcs: null }); pfDrawLines()" ${item ? "" : "disabled"}>${uoms.map(u => `<option ${u === l.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}</select>
+        <select onchange="Object.assign(S.pf.lines[${k}], { uom: this.value, contents: '', n: undefined, size: '', _pcs: null }); pfDrawLines()" ${item ? "" : "disabled"}>${uoms.map(u => `<option ${u === l.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}</select>
         <input type="number" step="any" min="0" inputmode="decimal" value="${l.qty}" oninput="S.pf.lines[${k}].qty=this.value; pfTotals()">
         ${pfContentsCell(l, k, item)}
-        <input type="number" step="any" min="0" inputmode="decimal" value="${l.unit_cost}" placeholder="₱ per ${esc(l.uom || "unit")}" oninput="S.pf.lines[${k}].unit_cost=this.value; pfTotals()">
+        <input type="number" step="any" min="0" inputmode="decimal" value="${l.unit_cost}" placeholder="₱ per ${esc((item && item.price_basis) || l.uom || "unit")}" oninput="S.pf.lines[${k}].unit_cost=this.value; pfTotals()">
         <span class="num pl-tot" id="plt${k}"></span>
         <button type="button" class="rm" onclick="S.pf.lines.splice(${k},1); pfDrawLines()">×</button></div>`;
     }).join("");
@@ -3095,7 +3247,7 @@ async function pfNewCategory(k) {
 function pfTotals() {
   const f = $("#pfForm"); if (!f || !S.pf) return;
   let sub = 0;
-  if (S.pf.kind === "purchase") S.pf.lines.forEach((l, k) => { const t = Number(l.qty || 0) * Number(l.unit_cost || 0); sub += t; const el = $("#plt" + k); if (el) el.textContent = t ? costNum(t) : ""; });
+  if (S.pf.kind === "purchase") S.pf.lines.forEach((l, k) => { const t = pfLineTotal(l); sub += t; const el = $("#plt" + k); if (el) el.textContent = t ? costNum(t) : ""; });
   else {
     S.pf.items.forEach((i, k) => { const t = Number(i.qty || 0) * Number(i.unit_cost || 0); sub += t; const el = $("#eit" + k); if (el) el.textContent = t ? costNum(t) : ""; });
     S.pf.elines.forEach(l => sub += Number(l.amount || 0));
@@ -3109,7 +3261,7 @@ async function saveRecord(e) {
   const body = { date: f.date.value, supplier_id: Number(f.supplier_id.value) || null, receipt_type: f.receipt_type.value, receipt_number: f.receipt_number.value,
     payment: f.payment ? f.payment.value : "unpaid", remarks: f.remarks.value, discount: Number(f.discount.value || 0),
     attachments: (pickers.pf || []).map(({ preview, ...a }) => a) };
-  if (isP) body.items = S.pf.lines.filter(l => l.item_id).map(l => ({ item_id: Number(l.item_id), uom: l.uom, qty: Number(l.qty || 0), unit_cost: Number(l.unit_cost || 0), contents: l.contents ? Number(l.contents) : null, pcs: pfMode(S.items.find(i => i.id === Number(l.item_id)), l.uom) === "pcs" && Number(l.pcs) > 0 ? Number(l.pcs) : null }));
+  if (isP) body.items = S.pf.lines.filter(l => l.item_id).map(l => ({ item_id: Number(l.item_id), uom: l.uom, qty: Number(l.qty || 0), unit_cost: Number(l.unit_cost || 0), contents: l.contents ? Number(l.contents) : null, pcs: pfMode(S.items.find(i => i.id === Number(l.item_id)), l.uom) === "bulk" && Number(l.n) > 0 ? Number(l.n) : null }));
   else { body.items = S.pf.items.filter(i => i.item.trim()).map(i => ({ ...i, qty: Number(i.qty || 0), qty_per_bulk: Number(i.qty_per_bulk || 1), unit_cost: Number(i.unit_cost || 0) }));
          body.lines = S.pf.elines.filter(l => l.category || l.amount).map(l => ({ category: l.category, remarks: l.remarks || "", amount: Number(l.amount || 0) })); }
   btn.disabled = true; btn.textContent = "Saving…";
