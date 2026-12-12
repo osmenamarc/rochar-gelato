@@ -713,15 +713,15 @@ ITEM_ORDER = CATEGORY_ORDER + ", sort_order, name, variant"
 ITEM_LIST_SQL = f"""
     SELECT i.*,
            img.updated_at AS image_updated_at,
-           lp.unit_price AS latest_price, lp.purchased_at AS latest_price_at,
+           lp.unit_price AS latest_price, lp.purchased_at AS latest_price_at, lp.latest_purchase_no,
            (r.product_id IS NOT NULL) AS has_recipe
     FROM items i
     LEFT JOIN item_images img ON img.item_id = i.id
     LEFT JOIN recipes r ON r.product_id = i.id
     LEFT JOIN LATERAL (
-        SELECT ROUND(l.amount / l.qty, 4) AS unit_price, p.purchased_at
+        SELECT ROUND(l.amount / l.base_qty, 6) AS unit_price, p.purchased_at, p.purchase_no AS latest_purchase_no
         FROM purchase_lines l JOIN purchases p ON p.id = l.purchase_id
-        WHERE l.item_id = i.id AND l.qty > 0
+        WHERE l.item_id = i.id AND l.base_qty > 0 AND p.status <> 'void'
         ORDER BY p.purchased_at DESC, l.id DESC LIMIT 1) lp ON true
 """
 
@@ -742,9 +742,9 @@ def refresh_costs(cur):
     change a price (purchases, recipes, material units)."""
     cur.execute("""
         UPDATE items i SET unit_cost = lp.unit_price
-        FROM (SELECT DISTINCT ON (l.item_id) l.item_id, ROUND(l.amount / l.qty, 2) AS unit_price
+        FROM (SELECT DISTINCT ON (l.item_id) l.item_id, ROUND(l.amount / l.base_qty, 6) AS unit_price
                 FROM purchase_lines l JOIN purchases p ON p.id = l.purchase_id
-               WHERE l.item_id IS NOT NULL AND l.qty > 0
+               WHERE l.item_id IS NOT NULL AND l.base_qty > 0 AND p.status <> 'void'
                ORDER BY l.item_id, p.purchased_at DESC, l.id DESC) lp
         WHERE i.id = lp.item_id AND i.category IN ('Raw Material', 'Packaging') AND i.unit_cost <> lp.unit_price;
     """)
@@ -1168,34 +1168,6 @@ class AttachmentIn(BaseModel):
     data_b64: str
 
 
-class PurchaseLineIn(BaseModel):
-    item_id: Optional[int] = None
-    item_name: str
-    qty: float = 1
-    amount: float = 0
-
-
-class PurchaseIn(BaseModel):
-    purchased_at: Optional[datetime] = None
-    payment_method: str = "Gino"
-    notes: str = ""
-    lines: List[PurchaseLineIn]
-    attachments: List[AttachmentIn] = []
-
-
-class ExpenseLineIn(BaseModel):
-    particulars: str
-    amount: float = 0
-
-
-class ExpenseIn(BaseModel):
-    spent_at: Optional[datetime] = None
-    payment_method: str = "Gino"
-    notes: str = ""
-    lines: List[ExpenseLineIn]
-    attachments: List[AttachmentIn] = []
-
-
 def save_attachments(cur, owner_type: str, owner_id: int, files: List[AttachmentIn]):
     for f in files:
         if not (f.mime.startswith("image/") or f.mime == "application/pdf"):
@@ -1210,180 +1182,854 @@ def save_attachments(cur, owner_type: str, owner_id: int, files: List[Attachment
                     (owner_type, owner_id, f.filename[:200], f.mime, data))
 
 
-LEDGERS = {
-    "purchase": {
-        "path": "purchases", "table": "purchases", "lines": "purchase_lines", "fk": "purchase_id",
-        "when": "purchased_at",
-        "line_json": "'item_id', l.item_id, 'item_name', l.item_name, 'qty', l.qty, 'amount', l.amount",
-        "header_fields": {"purchased_at": as_timestamp, "payment_method": as_payment, "notes": as_text},
-        "line_fields": {"item_name": as_text, "qty": as_qty, "amount": as_money},
-        "required_line_field": "item_name",
-    },
-    "expense": {
-        "path": "expenses", "table": "expenses", "lines": "expense_lines", "fk": "expense_id",
-        "when": "spent_at",
-        "line_json": "'particulars', l.particulars, 'amount', l.amount",
-        "header_fields": {"spent_at": as_timestamp, "payment_method": as_payment, "notes": as_text},
-        "line_fields": {"particulars": as_text, "amount": as_money},
-        "required_line_field": "particulars",
-    },
-}
+# ============================================================================
+# PURCHASING (same system as Yappari): units of measure, Product List,
+# Suppliers, Purchases, Expenses, Vouchering and Replenishment.
+#   Payment on a purchase / expense:
+#     unpaid → waits in Vouchering, paid to the supplier by Company Check / Company Online
+#     gino   → Gino paid it; waits in Replenishment until the company pays him back
+#     company / credit_card → only on records from before this system
+# Nothing is deleted: a purchase, expense or voucher is voided with a reason.
+# ============================================================================
+
+RECEIPT_TYPES = ["BIR Invoice – VAT", "BIR Invoice – Non-VAT", "Supplementary Document Only",
+                 "Ordinary / Unregistered Receipt", "No Document Provided"]
+RECORD_PAYMENTS = {"unpaid": "Unpaid", "gino": "Gino"}
+OLD_PAYMENTS = {"company": "Paid (old record)", "credit_card": "Credit Card (old record)"}
+VOUCHER_PAYMENTS = {"company_check": "Company Check", "company_online": "Company Online"}
+REP_SOURCES = {"gino": "Gino", "credit_card": "Credit Card"}
+DEFAULT_EXPENSE_CATEGORIES = ["Rent", "Electricity", "Water", "LPG / Fuel", "Salaries / Wages", "Repairs & Maintenance",
+                              "Delivery / Freight", "Marketing / Advertising", "Software / Subscriptions", "Permits & Licenses",
+                              "Bank Charges", "Transportation", "Office Supplies", "Miscellaneous"]
 
 
-def ledger_select(kind: str) -> str:
-    L = LEDGERS[kind]
-    return f"""
-        SELECT h.*,
-               COALESCE((SELECT json_agg(json_build_object('id', l.id, {L['line_json']}) ORDER BY l.id)
-                         FROM {L['lines']} l WHERE l.{L['fk']} = h.id), '[]') AS lines,
-               COALESCE((SELECT SUM(l.amount) FROM {L['lines']} l WHERE l.{L['fk']} = h.id), 0) AS total,
-               COALESCE((SELECT json_agg(json_build_object('id', a.id, 'filename', a.filename, 'mime', a.mime) ORDER BY a.id)
-                         FROM attachments a WHERE a.owner_type = '{kind}' AND a.owner_id = h.id), '[]') AS attachments
-        FROM {L['table']} h
-    """
+def who_name(cur, token: str) -> str:
+    u = session_user(cur, token) if token else None
+    return (u["name"] or u["email"]) if u else "Shared PIN"
 
 
-def fetch_ledger(cur, kind: str, row_id: int):
-    cur.execute(ledger_select(kind) + " WHERE h.id = %s;", (row_id,))
+def next_no(cur, prefix: str) -> str:
+    cur.execute("INSERT INTO counters (name, n) VALUES (%s, 1) ON CONFLICT (name) DO UPDATE SET n = counters.n + 1 RETURNING n;", (prefix,))
+    return f"{prefix}-{cur.fetchone()['n']:06d}"
+
+
+def vat_for(receipt_type: str) -> str:
+    return "inclusive" if receipt_type == "BIR Invoice – VAT" else "non_vat"
+
+
+def vat_totals(vat_treatment: str, subtotal: float, discount: float):
+    vat = subtotal / 1.12 * 0.12 if vat_treatment == "inclusive" else 0.0
+    return round(vat, 2), round(subtotal - (discount or 0), 2)
+
+
+def as_record_date(v) -> datetime:
+    """Purchases/expenses are dated by day; store noon Manila time so the day never shifts."""
+    try:
+        d = date.fromisoformat(str(v)[:10]) if v else today_manila()
+    except ValueError:
+        raise HTTPException(400, "That date isn't valid.")
+    return datetime(d.year, d.month, d.day, 12, 0, tzinfo=MANILA_TZ)
+
+
+def load_uoms(cur) -> dict:
+    cur.execute("SELECT code, name, kind, base_code, factor FROM uoms WHERE active ORDER BY sort, code;")
+    return {r["code"]: {"code": r["code"], "name": r["name"], "kind": r["kind"], "base_code": r["base_code"],
+                        "factor": float(r["factor"]) if r["factor"] is not None else None} for r in cur.fetchall()}
+
+
+def convert_factor(uoms: dict, frm: str, to: str) -> Optional[float]:
+    """How many `to` units are in one `frm` unit, when that's fixed (g↔kg, mL↔L). None otherwise."""
+    if frm == to:
+        return 1.0
+    a, b = uoms.get(frm), uoms.get(to)
+    if a and b and a["kind"] == "measure" and b["kind"] == "measure" and a["base_code"] == b["base_code"]:
+        return a["factor"] / b["factor"]
+    return None
+
+
+@api.get("/uoms")
+def list_uoms():
+    with db() as conn, conn.cursor() as cur:
+        return list(load_uoms(cur).values())
+
+
+@api.get("/purchasing/options")
+def purchasing_options():
+    with db() as conn, conn.cursor() as cur:
+        return {"receipt_types": RECEIPT_TYPES, "record_payments": RECORD_PAYMENTS, "old_payments": OLD_PAYMENTS,
+                "voucher_payments": VOUCHER_PAYMENTS, "rep_sources": REP_SOURCES,
+                "expense_categories": expense_categories(cur), "uoms": list(load_uoms(cur).values())}
+
+
+# ---- Product List (materials) ----------------------------------------------
+
+class MaterialIn(BaseModel):
+    name: str
+    category: str = "Raw Material"
+    base_uom: str
+    purchase_uoms: List[str] = []
+    bulk_uoms: List[str] = []
+    active: bool = True
+
+
+def validate_material(cur, p: MaterialIn):
+    uoms = load_uoms(cur)
+    if not p.name.strip():
+        raise HTTPException(400, "Product name is required.")
+    if p.category not in MATERIAL_CATEGORIES:
+        raise HTTPException(400, "Category must be Raw Material or Packaging.")
+    if p.base_uom not in uoms:
+        raise HTTPException(400, "Choose a Base UOM.")
+    if uoms[p.base_uom]["kind"] == "bulk":
+        raise HTTPException(400, "The Base UOM must be a measurement (g, mL…) or a count unit (pc…), not a packaging unit.")
+    allu = list(dict.fromkeys(p.purchase_uoms + p.bulk_uoms))
+    for c in allu:
+        if c not in uoms:
+            raise HTTPException(400, f"Unknown unit: {c}")
+    p.purchase_uoms = [c for c in allu if uoms[c]["kind"] != "bulk"]
+    p.bulk_uoms = [c for c in allu if uoms[c]["kind"] == "bulk"]
+    if not allu:
+        raise HTTPException(400, "Choose at least one way this product can be bought.")
+
+
+@api.post("/materials")
+def create_material(p: MaterialIn):
+    with db() as conn, conn.cursor() as cur:
+        validate_material(cur, p)
+        cur.execute("SELECT 1 FROM items WHERE lower(name) = lower(%s) AND category = ANY(%s);", (p.name.strip(), list(MATERIAL_CATEGORIES)))
+        if cur.fetchone():
+            raise HTTPException(409, "A product with that name already exists — a product should exist only once.")
+        cur.execute("""INSERT INTO items (name, category, variant, base_uom, base_unit, content_qty, purchase_uoms, bulk_uoms, active)
+                       VALUES (%s, %s, '', %s, %s, 1, %s, %s, %s) RETURNING id;""",
+                    (p.name.strip(), p.category, p.base_uom, p.base_uom, json.dumps(p.purchase_uoms), json.dumps(p.bulk_uoms), p.active))
+        return {"id": cur.fetchone()["id"]}
+
+
+@api.put("/materials/{item_id}")
+def update_material(item_id: int, p: MaterialIn):
+    with db() as conn, conn.cursor() as cur:
+        validate_material(cur, p)
+        cur.execute("SELECT * FROM items WHERE id = %s AND category = ANY(%s);", (item_id, list(MATERIAL_CATEGORIES)))
+        old = cur.fetchone()
+        if not old:
+            raise HTTPException(404, "Product not found.")
+        cur.execute("SELECT 1 FROM items WHERE lower(name) = lower(%s) AND category = ANY(%s) AND id <> %s;",
+                    (p.name.strip(), list(MATERIAL_CATEGORIES), item_id))
+        if cur.fetchone():
+            raise HTTPException(409, "Another product already has that name.")
+        if old["base_uom"] and p.base_uom != old["base_uom"]:
+            cur.execute("SELECT 1 FROM purchase_lines l JOIN purchases h ON h.id = l.purchase_id WHERE l.item_id = %s AND h.status <> 'void' LIMIT 1;", (item_id,))
+            if cur.fetchone():
+                raise HTTPException(400, f"The Base UOM can't change from {old['base_uom']} once this product has purchases — its cost and stock are counted in {old['base_uom']}.")
+        cur.execute("""UPDATE items SET name = %s, category = %s, base_uom = %s, base_unit = %s, content_qty = 1,
+                       purchase_uoms = %s, bulk_uoms = %s, active = %s WHERE id = %s;""",
+                    (p.name.strip(), p.category, p.base_uom, p.base_uom, json.dumps(p.purchase_uoms), json.dumps(p.bulk_uoms), p.active, item_id))
+        return {"ok": True}
+
+
+@api.get("/materials/{item_id}/cost-history")
+def material_cost_history(item_id: int):
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT h.id AS purchase_id, h.purchase_no, h.purchased_at, s.name AS supplier, h.receipt_number, l.qty, l.purchase_uom,
+                              l.unit_cost, l.amount, l.base_qty, l.base_uom, h.status,
+                              CASE WHEN l.base_qty > 0 THEN ROUND(l.amount / l.base_qty, 4) END AS cost_per_base
+                         FROM purchase_lines l JOIN purchases h ON h.id = l.purchase_id LEFT JOIN suppliers s ON s.id = h.supplier_id
+                        WHERE l.item_id = %s AND h.status <> 'void' ORDER BY h.purchased_at DESC, h.id DESC LIMIT 100;""", (item_id,))
+        return rows(cur)
+
+
+# ---- Suppliers --------------------------------------------------------------
+
+class SupplierIn(BaseModel):
+    name: str
+    tin: str = ""
+    contact_person: str = ""
+    contact_number: str = ""
+    address: str = ""
+    email: str = ""
+    terms: str = ""
+    receipt_type: str = ""
+    active: bool = True
+
+
+SUPPLIER_SQL = """
+    SELECT s.*, 'SUP-' || lpad(s.id::text, 6, '0') AS supplier_no,
+           COALESCE((SELECT SUM(total - amount_paid) FROM purchases WHERE supplier_id = s.id AND status = 'unpaid' AND payment = 'unpaid'), 0)
+         + COALESCE((SELECT SUM(total - amount_paid) FROM expenses  WHERE supplier_id = s.id AND status = 'unpaid' AND payment = 'unpaid'), 0) AS unpaid_balance,
+           COALESCE((SELECT SUM(total) FROM purchases WHERE supplier_id = s.id AND status <> 'void'
+                      AND (%(lo)s::date IS NULL OR (purchased_at AT TIME ZONE 'Asia/Manila')::date >= %(lo)s)
+                      AND (%(hi)s::date IS NULL OR (purchased_at AT TIME ZONE 'Asia/Manila')::date <= %(hi)s)), 0) AS total_purchases
+    FROM suppliers s
+"""
+
+
+@api.get("/suppliers")
+def list_suppliers(date_from: Optional[date] = None, date_to: Optional[date] = None):
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(SUPPLIER_SQL + " ORDER BY lower(s.name);", {"lo": date_from, "hi": date_to})
+        return rows(cur)
+
+
+def check_supplier(p: SupplierIn):
+    if not p.name.strip():
+        raise HTTPException(400, "Supplier name is required.")
+    if p.receipt_type and p.receipt_type not in RECEIPT_TYPES:
+        raise HTTPException(400, "Choose a receipt type from the list.")
+
+
+@api.post("/suppliers")
+def create_supplier(p: SupplierIn):
+    check_supplier(p)
+    with db() as conn, conn.cursor() as cur:
+        try:
+            cur.execute("""INSERT INTO suppliers (name, tin, contact_person, contact_number, address, email, terms, receipt_type, active)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id;""",
+                        (p.name.strip(), p.tin.strip(), p.contact_person.strip(), p.contact_number.strip(), p.address.strip(),
+                         p.email.strip(), p.terms.strip(), p.receipt_type, p.active))
+        except psycopg.errors.UniqueViolation:
+            raise HTTPException(409, "A supplier with that name already exists.")
+        return {"id": cur.fetchone()["id"]}
+
+
+@api.put("/suppliers/{supplier_id}")
+def update_supplier(supplier_id: int, p: SupplierIn):
+    check_supplier(p)
+    with db() as conn, conn.cursor() as cur:
+        try:
+            cur.execute("""UPDATE suppliers SET name=%s, tin=%s, contact_person=%s, contact_number=%s, address=%s, email=%s, terms=%s,
+                           receipt_type=%s, active=%s WHERE id = %s RETURNING id;""",
+                        (p.name.strip(), p.tin.strip(), p.contact_person.strip(), p.contact_number.strip(), p.address.strip(),
+                         p.email.strip(), p.terms.strip(), p.receipt_type, p.active, supplier_id))
+        except psycopg.errors.UniqueViolation:
+            raise HTTPException(409, "Another supplier already has that name.")
+        if not cur.fetchone():
+            raise HTTPException(404, "Supplier not found.")
+        return {"ok": True}
+
+
+# ---- Expense categories -----------------------------------------------------
+
+def expense_categories(cur) -> List[str]:
+    try:
+        cats = json.loads(setting(cur, "expense_categories") or "null")
+    except ValueError:
+        cats = None
+    cats = [c for c in (cats or DEFAULT_EXPENSE_CATEGORIES) if isinstance(c, str) and c.strip()]
+    return cats if "Miscellaneous" in cats else cats + ["Miscellaneous"]
+
+
+class CategoryIn(BaseModel):
+    name: str
+
+
+@api.post("/expense-categories")
+def add_expense_category(p: CategoryIn):
+    name = p.name.strip()
+    if not name:
+        raise HTTPException(400, "Type a category name.")
+    with db() as conn, conn.cursor() as cur:
+        cats = expense_categories(cur)
+        if name.lower() not in [c.lower() for c in cats]:
+            cats.insert(len(cats) - 1, name)   # keep Miscellaneous last
+            cur.execute("INSERT INTO settings (key, value) VALUES ('expense_categories', %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;",
+                        (json.dumps(cats),))
+        return cats
+
+
+# ---- Purchases ----------------------------------------------------------------
+
+class PurchaseItemIn(BaseModel):
+    item_id: int
+    uom: str
+    qty: float
+    unit_cost: float
+    contents: Optional[float] = None     # base units in one purchase unit, when it can't be converted (1 pack = 1000 g)
+
+
+class PurchaseIn(BaseModel):
+    date: Optional[str] = None
+    supplier_id: Optional[int] = None
+    receipt_type: str = ""
+    receipt_number: str = ""
+    payment: str = ""
+    remarks: str = ""
+    discount: float = 0
+    items: List[PurchaseItemIn] = []
+    attachments: List[AttachmentIn] = []
+
+
+def check_header(cur, p, kind: str):
+    if p.payment not in RECORD_PAYMENTS:
+        raise HTTPException(400, "Choose a payment: Unpaid (goes to Vouchering) or Gino (goes to Replenishment).")
+    if not p.supplier_id:
+        raise HTTPException(400, "Choose a supplier.")
+    cur.execute("SELECT 1 FROM suppliers WHERE id = %s;", (p.supplier_id,))
+    if not cur.fetchone():
+        raise HTTPException(400, "That supplier doesn't exist.")
+    if p.receipt_type not in RECEIPT_TYPES:
+        raise HTTPException(400, "Choose a receipt type.")
+    if (p.discount or 0) < 0:
+        raise HTTPException(400, "Discount can't be negative.")
+
+
+def compute_purchase_lines(cur, items: List[PurchaseItemIn]):
+    uoms = load_uoms(cur)
+    out, subtotal = [], 0.0
+    for n, it in enumerate(items, start=1):
+        cur.execute("SELECT * FROM items WHERE id = %s AND category = ANY(%s);", (it.item_id, list(MATERIAL_CATEGORIES)))
+        m = cur.fetchone()
+        if not m:
+            raise HTTPException(400, f"Line {n}: choose a product from the Product List.")
+        base = m["base_uom"] or "pc"
+        allowed = list(m["purchase_uoms"] or []) + list(m["bulk_uoms"] or [])
+        if it.uom not in allowed and it.uom != base:
+            raise HTTPException(400, f"Line {n}: {m['name']} can't be bought by {it.uom} — allowed: {', '.join(allowed) or base}.")
+        if it.qty <= 0:
+            raise HTTPException(400, f"Line {n}: quantity must be more than 0.")
+        if it.unit_cost < 0:
+            raise HTTPException(400, f"Line {n}: unit cost can't be negative.")
+        f = convert_factor(uoms, it.uom, base)
+        contents = None
+        if f is None:
+            if not it.contents or it.contents <= 0:
+                raise HTTPException(400, f"Line {n}: how many {base} are in one {it.uom} of {m['name']}?")
+            contents = float(it.contents)
+            f = contents
+        total = round(it.qty * it.unit_cost, 2)
+        subtotal += total
+        out.append({"line_no": n, "item_id": m["id"], "item_name": m["name"], "uom": it.uom, "qty": it.qty, "unit_cost": it.unit_cost,
+                    "contents": contents, "amount": total, "base_qty": round(it.qty * f, 3), "base_uom": base})
+    if not out:
+        raise HTTPException(400, "Add at least one item.")
+    return out, round(subtotal, 2)
+
+
+def save_purchase_lines(cur, pid: int, lines: list):
+    cur.execute("DELETE FROM purchase_lines WHERE purchase_id = %s;", (pid,))
+    for l in lines:
+        cur.execute("""INSERT INTO purchase_lines (purchase_id, line_no, item_id, item_name, qty, amount, purchase_uom, contents, unit_cost, base_qty, base_uom)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s);""",
+                    (pid, l["line_no"], l["item_id"], l["item_name"], l["qty"], l["amount"], l["uom"], l["contents"], l["unit_cost"], l["base_qty"], l["base_uom"]))
+        if l["contents"]:   # remember "1 pack = 1000 g" for next time
+            cur.execute("UPDATE items SET uom_contents = uom_contents || jsonb_build_object(%s::text, %s::numeric) WHERE id = %s;",
+                        (l["uom"], l["contents"], l["item_id"]))
+
+
+PURCHASE_SQL = """
+    SELECT h.*, s.name AS supplier_name, v.voucher_no,
+           COALESCE((SELECT json_agg(json_build_object('id', l.id, 'line_no', l.line_no, 'item_id', l.item_id, 'item_name', l.item_name,
+                       'qty', l.qty, 'uom', l.purchase_uom, 'contents', l.contents, 'unit_cost', l.unit_cost, 'amount', l.amount,
+                       'base_qty', l.base_qty, 'base_uom', l.base_uom) ORDER BY l.line_no, l.id)
+                     FROM purchase_lines l WHERE l.purchase_id = h.id), '[]') AS lines,
+           (SELECT COUNT(*) FROM purchase_lines l WHERE l.purchase_id = h.id) AS item_count,
+           COALESCE((SELECT json_agg(json_build_object('id', a.id, 'filename', a.filename, 'mime', a.mime) ORDER BY a.id)
+                     FROM attachments a WHERE a.owner_type = 'purchase' AND a.owner_id = h.id), '[]') AS attachments
+    FROM purchases h LEFT JOIN suppliers s ON s.id = h.supplier_id LEFT JOIN vouchers v ON v.id = h.voucher_id
+"""
+
+
+def get_purchase_row(cur, pid: int):
+    cur.execute(PURCHASE_SQL + " WHERE h.id = %s;", (pid,))
     r = one(cur)
     if not r:
-        raise HTTPException(404, "Not found.")
+        raise HTTPException(404, "Purchase not found.")
+    r["date"] = manila_day(r["purchased_at"])
     return r
 
 
 @api.get("/purchases")
-def list_purchases(date_from: Optional[date] = None, date_to: Optional[date] = None):
-    return list_ledger("purchase", date_from, date_to)
+def list_purchases(date_from: Optional[date] = None, date_to: Optional[date] = None, status: str = "", supplier_id: int = 0, q: str = ""):
+    start, end = day_range(date_from, date_to)
+    sql, params = PURCHASE_SQL + f" WHERE {LOCAL_DAY.format(col='h.purchased_at')} BETWEEN %s AND %s", [start, end]
+    if status:
+        sql += " AND h.status = %s"; params.append(status)
+    if supplier_id:
+        sql += " AND h.supplier_id = %s"; params.append(supplier_id)
+    if q.strip():
+        sql += """ AND (h.purchase_no ILIKE %s OR h.receipt_number ILIKE %s OR s.name ILIKE %s OR h.notes ILIKE %s
+                   OR EXISTS (SELECT 1 FROM purchase_lines l WHERE l.purchase_id = h.id AND l.item_name ILIKE %s))"""
+        params += [f"%{q.strip()}%"] * 5
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(sql + " ORDER BY h.purchased_at DESC, h.id DESC;", params)
+        out = rows(cur)
+    for r in out:
+        r["date"] = manila_day(r["purchased_at"])
+    live = [r for r in out if r["status"] != "void"]
+    return {"date_from": start, "date_to": end, "entries": out, "total": round(sum(r["total"] for r in live), 2)}
+
+
+@api.get("/purchases/{pid}")
+def get_purchase(pid: int):
+    with db() as conn, conn.cursor() as cur:
+        return get_purchase_row(cur, pid)
 
 
 @api.post("/purchases")
-def create_purchase(p: PurchaseIn):
-    lines = [l for l in p.lines if l.item_name.strip()]
-    if not lines:
-        raise HTTPException(400, "Add at least one item.")
+def create_purchase(p: PurchaseIn, token: str = Depends(require_login)):
     with db() as conn, conn.cursor() as cur:
-        cur.execute("""INSERT INTO purchases (purchased_at, payment_method, notes)
-                       VALUES (COALESCE(%s, now()), %s, %s) RETURNING id;""",
-                    (p.purchased_at, as_payment(p.payment_method), p.notes.strip()))
+        check_header(cur, p, "purchase")
+        lines, subtotal = compute_purchase_lines(cur, p.items)
+        vt = vat_for(p.receipt_type)
+        vat, total = vat_totals(vt, subtotal, p.discount)
+        no = next_no(cur, "PUR")
+        cur.execute("""INSERT INTO purchases (purchase_no, purchased_at, supplier_id, receipt_type, receipt_number, payment, payment_method,
+                          notes, vat_treatment, subtotal, vat, discount, total, amount_paid, status, created_by)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'unpaid',%s) RETURNING id;""",
+                    (no, as_record_date(p.date), p.supplier_id, p.receipt_type, p.receipt_number.strip(), p.payment,
+                     RECORD_PAYMENTS[p.payment], p.remarks.strip(), vt, subtotal, vat, round(p.discount or 0, 2), total, who_name(cur, token)))
         pid = cur.fetchone()["id"]
-        for l in lines:
-            cur.execute("INSERT INTO purchase_lines (purchase_id, item_id, item_name, qty, amount) VALUES (%s,%s,%s,%s,%s);",
-                        (pid, require_material(cur, l.item_name, l.item_id), l.item_name.strip(), as_qty(l.qty), as_money(l.amount)))
+        save_purchase_lines(cur, pid, lines)
         save_attachments(cur, "purchase", pid, p.attachments)
         refresh_costs(cur)
-        return fetch_ledger(cur, "purchase", pid)
+        return get_purchase_row(cur, pid)
+
+
+def editable(cur, table: str, rid: int, label: str):
+    cur.execute(f"SELECT status, voucher_id FROM {table} WHERE id = %s FOR UPDATE;", (rid,))
+    r = cur.fetchone()
+    if not r:
+        raise HTTPException(404, f"{label} not found.")
+    if r["status"] == "void":
+        raise HTTPException(400, f"This {label.lower()} is void.")
+    if r["voucher_id"]:
+        raise HTTPException(400, f"This {label.lower()} is already on a voucher — void the voucher first to change it.")
+    return r
+
+
+@api.put("/purchases/{pid}")
+def update_purchase(pid: int, p: PurchaseIn):
+    with db() as conn, conn.cursor() as cur:
+        old = editable(cur, "purchases", pid, "Purchase")
+        if old["status"] == "paid":       # an old already-paid record stays paid (its payment isn't changed)
+            p.payment = "unpaid"
+        check_header(cur, p, "purchase")
+        lines, subtotal = compute_purchase_lines(cur, p.items)
+        vt = vat_for(p.receipt_type)
+        vat, total = vat_totals(vt, subtotal, p.discount)
+        cur.execute("""UPDATE purchases SET purchased_at=%s, supplier_id=%s, receipt_type=%s, receipt_number=%s, notes=%s, vat_treatment=%s,
+                          subtotal=%s, vat=%s, discount=%s, total=%s,
+                          payment = CASE WHEN status = 'paid' THEN payment ELSE %s END,
+                          payment_method = CASE WHEN status = 'paid' THEN payment_method ELSE %s END,
+                          amount_paid = CASE WHEN status = 'paid' THEN %s ELSE 0 END
+                       WHERE id = %s;""",
+                    (as_record_date(p.date), p.supplier_id, p.receipt_type, p.receipt_number.strip(), p.remarks.strip(), vt,
+                     subtotal, vat, round(p.discount or 0, 2), total, p.payment, RECORD_PAYMENTS[p.payment], total, pid))
+        save_purchase_lines(cur, pid, lines)
+        save_attachments(cur, "purchase", pid, p.attachments)
+        refresh_costs(cur)
+        return get_purchase_row(cur, pid)
+
+
+class VoidIn(BaseModel):
+    reason: str
+
+
+class RecordPaymentIn(BaseModel):
+    payment: str
+
+
+def register_record_actions(kind: str, table: str, label: str, getter):
+    base = "/purchases" if kind == "purchase" else "/expenses"
+
+    def void(rid: int, p: VoidIn):
+        if not p.reason.strip():
+            raise HTTPException(400, "Give a reason for voiding.")
+        with db() as conn, conn.cursor() as cur:
+            editable(cur, table, rid, label)
+            cur.execute(f"UPDATE {table} SET status = 'void', void_reason = %s, voided_at = now() WHERE id = %s;", (p.reason.strip(), rid))
+            refresh_costs(cur)
+            return getter(cur, rid)
+
+    def change_payment(rid: int, p: RecordPaymentIn):
+        if p.payment not in RECORD_PAYMENTS:
+            raise HTTPException(400, "Payment must be Unpaid or Gino.")
+        with db() as conn, conn.cursor() as cur:
+            r = editable(cur, table, rid, label)
+            if r["status"] != "unpaid":
+                raise HTTPException(400, "Only unpaid records can change payment.")
+            cur.execute(f"UPDATE {table} SET payment = %s, payment_method = %s WHERE id = %s;", (p.payment, RECORD_PAYMENTS[p.payment], rid))
+            return getter(cur, rid)
+
+    def add_files(rid: int, files: List[AttachmentIn]):
+        with db() as conn, conn.cursor() as cur:
+            getter(cur, rid)
+            save_attachments(cur, kind, rid, files)
+            return getter(cur, rid)
+
+    api.add_api_route(base + "/{rid}/void", void, methods=["POST"])
+    api.add_api_route(base + "/{rid}/payment", change_payment, methods=["POST"])
+    api.add_api_route(base + "/{rid}/attachments", add_files, methods=["POST"])
+
+
+# ---- Expenses -----------------------------------------------------------------
+
+class ExpenseItemIn(BaseModel):
+    item: str
+    qty: float = 1
+    uom: str = ""
+    qty_per_bulk: float = 1
+    unit_cost: float = 0
+
+
+class ExpenseLineIn(BaseModel):
+    category: str
+    remarks: str = ""
+    amount: float = 0
+
+
+class ExpenseIn(BaseModel):
+    date: Optional[str] = None
+    supplier_id: Optional[int] = None
+    receipt_type: str = ""
+    receipt_number: str = ""
+    payment: str = ""
+    remarks: str = ""
+    discount: float = 0
+    items: List[ExpenseItemIn] = []
+    lines: List[ExpenseLineIn] = []
+    attachments: List[AttachmentIn] = []
+
+
+def compute_expense(cur, p: ExpenseIn):
+    items, lines, subtotal = [], [], 0.0
+    for n, it in enumerate([i for i in p.items if i.item.strip()], start=1):
+        if it.qty < 0 or it.unit_cost < 0 or (it.qty_per_bulk or 0) < 0:
+            raise HTTPException(400, f"Item line {n}: quantities and cost can't be negative.")
+        sub = round(it.qty * it.unit_cost, 2)
+        subtotal += sub
+        items.append({"line_no": n, "item": it.item.strip(), "qty": it.qty, "uom": it.uom.strip(), "qty_per_bulk": it.qty_per_bulk or 1,
+                      "unit_cost": it.unit_cost, "subtotal": sub})
+    cats = expense_categories(cur)
+    for n, ln in enumerate([l for l in p.lines if l.category or l.amount], start=1):
+        if ln.category not in cats:
+            cur.execute("SELECT 1 FROM expense_lines WHERE category = %s LIMIT 1;", (ln.category,))
+            if not ln.category or not cur.fetchone():
+                raise HTTPException(400, f"Expense line {n}: choose a category.")
+        if ln.amount < 0:
+            raise HTTPException(400, f"Expense line {n}: amount can't be negative.")
+        if ln.category == "Miscellaneous" and not ln.remarks.strip():
+            raise HTTPException(400, f"Expense line {n}: Miscellaneous needs remarks explaining what it is.")
+        subtotal += ln.amount
+        lines.append({"line_no": n, "category": ln.category, "remarks": ln.remarks.strip(), "amount": round(ln.amount, 2)})
+    if not items and not lines:
+        raise HTTPException(400, "Add at least one item or expense line.")
+    return items, lines, round(subtotal, 2)
+
+
+def save_expense_lines(cur, eid: int, items: list, lines: list):
+    cur.execute("DELETE FROM expense_items WHERE expense_id = %s;", (eid,))
+    cur.execute("DELETE FROM expense_lines WHERE expense_id = %s;", (eid,))
+    for i in items:
+        cur.execute("""INSERT INTO expense_items (expense_id, line_no, item, qty, uom, qty_per_bulk, unit_cost, subtotal)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s);""",
+                    (eid, i["line_no"], i["item"], i["qty"], i["uom"], i["qty_per_bulk"], i["unit_cost"], i["subtotal"]))
+    for l in lines:
+        cur.execute("INSERT INTO expense_lines (expense_id, line_no, category, particulars, amount) VALUES (%s,%s,%s,%s,%s);",
+                    (eid, l["line_no"], l["category"], l["remarks"], l["amount"]))
+
+
+EXPENSE_SQL = """
+    SELECT h.*, s.name AS supplier_name, v.voucher_no,
+           COALESCE((SELECT json_agg(json_build_object('id', i.id, 'line_no', i.line_no, 'item', i.item, 'qty', i.qty, 'uom', i.uom,
+                       'qty_per_bulk', i.qty_per_bulk, 'unit_cost', i.unit_cost, 'subtotal', i.subtotal) ORDER BY i.line_no, i.id)
+                     FROM expense_items i WHERE i.expense_id = h.id), '[]') AS items,
+           COALESCE((SELECT json_agg(json_build_object('id', l.id, 'line_no', l.line_no, 'category', l.category, 'remarks', l.particulars,
+                       'amount', l.amount) ORDER BY l.line_no, l.id)
+                     FROM expense_lines l WHERE l.expense_id = h.id), '[]') AS lines,
+           (SELECT string_agg(DISTINCT l.category, ', ') FROM expense_lines l WHERE l.expense_id = h.id) AS categories,
+           COALESCE((SELECT json_agg(json_build_object('id', a.id, 'filename', a.filename, 'mime', a.mime) ORDER BY a.id)
+                     FROM attachments a WHERE a.owner_type = 'expense' AND a.owner_id = h.id), '[]') AS attachments
+    FROM expenses h LEFT JOIN suppliers s ON s.id = h.supplier_id LEFT JOIN vouchers v ON v.id = h.voucher_id
+"""
+
+
+def get_expense_row(cur, eid: int):
+    cur.execute(EXPENSE_SQL + " WHERE h.id = %s;", (eid,))
+    r = one(cur)
+    if not r:
+        raise HTTPException(404, "Expense not found.")
+    r["date"] = manila_day(r["spent_at"])
+    return r
 
 
 @api.get("/expenses")
-def list_expenses(date_from: Optional[date] = None, date_to: Optional[date] = None):
-    return list_ledger("expense", date_from, date_to)
+def list_expenses(date_from: Optional[date] = None, date_to: Optional[date] = None, status: str = "", supplier_id: int = 0,
+                  category: str = "", q: str = ""):
+    start, end = day_range(date_from, date_to)
+    sql, params = EXPENSE_SQL + f" WHERE {LOCAL_DAY.format(col='h.spent_at')} BETWEEN %s AND %s", [start, end]
+    if status:
+        sql += " AND h.status = %s"; params.append(status)
+    if supplier_id:
+        sql += " AND h.supplier_id = %s"; params.append(supplier_id)
+    if category:
+        sql += " AND EXISTS (SELECT 1 FROM expense_lines l WHERE l.expense_id = h.id AND l.category = %s)"; params.append(category)
+    if q.strip():
+        sql += """ AND (h.expense_no ILIKE %s OR h.receipt_number ILIKE %s OR s.name ILIKE %s OR h.notes ILIKE %s
+                   OR EXISTS (SELECT 1 FROM expense_lines l WHERE l.expense_id = h.id AND (l.category ILIKE %s OR l.particulars ILIKE %s))
+                   OR EXISTS (SELECT 1 FROM expense_items i WHERE i.expense_id = h.id AND i.item ILIKE %s))"""
+        params += [f"%{q.strip()}%"] * 7
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(sql + " ORDER BY h.spent_at DESC, h.id DESC;", params)
+        out = rows(cur)
+    for r in out:
+        r["date"] = manila_day(r["spent_at"])
+    live = [r for r in out if r["status"] != "void"]
+    return {"date_from": start, "date_to": end, "entries": out, "total": round(sum(r["total"] for r in live), 2)}
+
+
+@api.get("/expenses/{eid}")
+def get_expense(eid: int):
+    with db() as conn, conn.cursor() as cur:
+        return get_expense_row(cur, eid)
 
 
 @api.post("/expenses")
-def create_expense(p: ExpenseIn):
-    lines = [l for l in p.lines if l.particulars.strip()]
-    if not lines:
-        raise HTTPException(400, "Add at least one line.")
+def create_expense(p: ExpenseIn, token: str = Depends(require_login)):
     with db() as conn, conn.cursor() as cur:
-        cur.execute("""INSERT INTO expenses (spent_at, payment_method, notes)
-                       VALUES (COALESCE(%s, now()), %s, %s) RETURNING id;""",
-                    (p.spent_at, as_payment(p.payment_method), p.notes.strip()))
+        check_header(cur, p, "expense")
+        items, lines, subtotal = compute_expense(cur, p)
+        vt = vat_for(p.receipt_type)
+        vat, total = vat_totals(vt, subtotal, p.discount)
+        no = next_no(cur, "EXP")
+        cur.execute("""INSERT INTO expenses (expense_no, spent_at, supplier_id, receipt_type, receipt_number, payment, payment_method,
+                          notes, vat_treatment, subtotal, vat, discount, total, amount_paid, status, created_by)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,'unpaid',%s) RETURNING id;""",
+                    (no, as_record_date(p.date), p.supplier_id, p.receipt_type, p.receipt_number.strip(), p.payment,
+                     RECORD_PAYMENTS[p.payment], p.remarks.strip(), vt, subtotal, vat, round(p.discount or 0, 2), total, who_name(cur, token)))
         eid = cur.fetchone()["id"]
-        for l in lines:
-            cur.execute("INSERT INTO expense_lines (expense_id, particulars, amount) VALUES (%s,%s,%s);",
-                        (eid, l.particulars.strip(), as_money(l.amount)))
+        save_expense_lines(cur, eid, items, lines)
         save_attachments(cur, "expense", eid, p.attachments)
-        return fetch_ledger(cur, "expense", eid)
+        return get_expense_row(cur, eid)
 
 
-def list_ledger(kind: str, date_from, date_to):
-    L = LEDGERS[kind]
-    start, end = day_range(date_from, date_to)
+@api.put("/expenses/{eid}")
+def update_expense(eid: int, p: ExpenseIn):
     with db() as conn, conn.cursor() as cur:
-        cur.execute(ledger_select(kind) + f"""
-            WHERE {LOCAL_DAY.format(col='h.' + L['when'])} BETWEEN %s AND %s
-            ORDER BY h.{L['when']} DESC, h.id DESC;
-        """, (start, end))
+        old = editable(cur, "expenses", eid, "Expense")
+        if old["status"] == "paid":
+            p.payment = "unpaid"
+        check_header(cur, p, "expense")
+        items, lines, subtotal = compute_expense(cur, p)
+        vt = vat_for(p.receipt_type)
+        vat, total = vat_totals(vt, subtotal, p.discount)
+        cur.execute("""UPDATE expenses SET spent_at=%s, supplier_id=%s, receipt_type=%s, receipt_number=%s, notes=%s, vat_treatment=%s,
+                          subtotal=%s, vat=%s, discount=%s, total=%s,
+                          payment = CASE WHEN status = 'paid' THEN payment ELSE %s END,
+                          payment_method = CASE WHEN status = 'paid' THEN payment_method ELSE %s END,
+                          amount_paid = CASE WHEN status = 'paid' THEN %s ELSE 0 END
+                       WHERE id = %s;""",
+                    (as_record_date(p.date), p.supplier_id, p.receipt_type, p.receipt_number.strip(), p.remarks.strip(), vt,
+                     subtotal, vat, round(p.discount or 0, 2), total, p.payment, RECORD_PAYMENTS[p.payment], total, eid))
+        save_expense_lines(cur, eid, items, lines)
+        save_attachments(cur, "expense", eid, p.attachments)
+        return get_expense_row(cur, eid)
+
+
+register_record_actions("purchase", "purchases", "Purchase", get_purchase_row)
+register_record_actions("expense", "expenses", "Expense", get_expense_row)
+
+
+# ---- Vouchering & Replenishment -------------------------------------------------
+
+@api.get("/vouchers/outstanding")
+def outstanding(mode: str = "voucher", source: str = "gino"):
+    """Not void and not yet on a voucher. mode=voucher: payment Unpaid (paid to the supplier).
+    mode=replenishment: paid by Gino (or an old Credit Card record), paid back to him."""
+    with db() as conn, conn.cursor() as cur:
+        sql = """SELECT * FROM (
+                   SELECT 'purchase' AS type, p.id, p.purchase_no AS no, (p.purchased_at AT TIME ZONE 'Asia/Manila')::date AS date,
+                          p.supplier_id, s.name AS supplier, p.receipt_number, p.receipt_type, p.total, p.amount_paid, p.notes AS remarks,
+                          p.payment, p.vat_treatment, p.subtotal, p.vat, p.discount,
+                          (SELECT string_agg(l.item_name, ', ' ORDER BY l.line_no) FROM purchase_lines l WHERE l.purchase_id = p.id) AS description
+                     FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.status = 'unpaid' AND p.voucher_id IS NULL
+                   UNION ALL
+                   SELECT 'expense', e.id, e.expense_no, (e.spent_at AT TIME ZONE 'Asia/Manila')::date, e.supplier_id, s.name, e.receipt_number,
+                          e.receipt_type, e.total, e.amount_paid, e.notes, e.payment, e.vat_treatment, e.subtotal, e.vat, e.discount,
+                          COALESCE((SELECT string_agg(DISTINCT l.category, ', ') FROM expense_lines l WHERE l.expense_id = e.id),
+                                   (SELECT string_agg(i.item, ', ') FROM expense_items i WHERE i.expense_id = e.id))
+                     FROM expenses e LEFT JOIN suppliers s ON s.id = e.supplier_id WHERE e.status = 'unpaid' AND e.voucher_id IS NULL) x
+                 WHERE """
+        if mode == "replenishment":
+            cur.execute(sql + "payment = %s ORDER BY date, no;", (source,))
+        else:
+            cur.execute(sql + "payment = 'unpaid' ORDER BY date, no;")
         out = rows(cur)
-    return {"date_from": start, "date_to": end, "entries": out,
-            "total": round(sum(e["total"] for e in out), 2)}
+    for r in out:
+        r["balance"] = round(r["total"] - r["amount_paid"], 2)
+    return out
 
 
-def register_ledger_routes(kind: str):
-    """Edit/delete routes shared by purchases and expenses."""
-    L = LEDGERS[kind]
-    base = "/" + L["path"]
-
-    def patch_header(row_id: int, changes: dict = Body(...)):
-        with db() as conn, conn.cursor() as cur:
-            apply_patch(cur, L["table"], row_id, changes, L["header_fields"])
-            refresh_costs(cur)
-            return fetch_ledger(cur, kind, row_id)
-
-    def delete_entry(row_id: int):
-        with db() as conn, conn.cursor() as cur:
-            cur.execute(f"DELETE FROM {L['table']} WHERE id = %s RETURNING id;", (row_id,))
-            if not cur.fetchone():
-                raise HTTPException(404, "Not found.")
-            cur.execute("DELETE FROM attachments WHERE owner_type = %s AND owner_id = %s;", (kind, row_id))
-            refresh_costs(cur)
-        return {"ok": True}
-
-    def add_line(row_id: int, line: dict = Body(...)):
-        with db() as conn, conn.cursor() as cur:
-            fetch_ledger(cur, kind, row_id)
-            if kind == "purchase":
-                cur.execute("INSERT INTO purchase_lines (purchase_id, item_id, item_name, qty, amount) VALUES (%s,%s,%s,%s,%s);",
-                            (row_id, require_material(cur, line.get("item_name"), line.get("item_id")), as_text(line.get("item_name")),
-                             as_qty(line.get("qty", 1)), as_money(line.get("amount", 0))))
-                refresh_costs(cur)
-            else:
-                cur.execute("INSERT INTO expense_lines (expense_id, particulars, amount) VALUES (%s,%s,%s);",
-                            (row_id, as_text(line.get("particulars")) or "New line", as_money(line.get("amount", 0))))
-            return fetch_ledger(cur, kind, row_id)
-
-    def patch_line(row_id: int, line_id: int, changes: dict = Body(...)):
-        req = L["required_line_field"]
-        if req in changes and not as_text(changes[req]):
-            raise HTTPException(400, "That field can't be blank.")
-        with db() as conn, conn.cursor() as cur:
-            cur.execute(f"SELECT 1 FROM {L['lines']} WHERE id = %s AND {L['fk']} = %s;", (line_id, row_id))
-            if not cur.fetchone():
-                raise HTTPException(404, "Line not found.")
-            apply_patch(cur, L["lines"], line_id, changes, L["line_fields"])
-            if kind == "purchase":
-                if "item_name" in changes:
-                    cur.execute("UPDATE purchase_lines SET item_id = %s WHERE id = %s;", (require_material(cur, changes["item_name"]), line_id))
-                refresh_costs(cur)
-            return fetch_ledger(cur, kind, row_id)
-
-    def delete_line(row_id: int, line_id: int):
-        with db() as conn, conn.cursor() as cur:
-            cur.execute(f"SELECT COUNT(*) AS n FROM {L['lines']} WHERE {L['fk']} = %s;", (row_id,))
-            if cur.fetchone()["n"] <= 1:
-                raise HTTPException(400, "That's the last line — delete the whole entry instead.")
-            cur.execute(f"DELETE FROM {L['lines']} WHERE id = %s AND {L['fk']} = %s RETURNING id;", (line_id, row_id))
-            if not cur.fetchone():
-                raise HTTPException(404, "Line not found.")
-            refresh_costs(cur)
-            return fetch_ledger(cur, kind, row_id)
-
-    def add_files(row_id: int, files: List[AttachmentIn]):
-        with db() as conn, conn.cursor() as cur:
-            fetch_ledger(cur, kind, row_id)
-            save_attachments(cur, kind, row_id, files)
-            return fetch_ledger(cur, kind, row_id)
-
-    api.add_api_route(base + "/{row_id}", patch_header, methods=["PATCH"])
-    api.add_api_route(base + "/{row_id}", delete_entry, methods=["DELETE"])
-    api.add_api_route(base + "/{row_id}/lines", add_line, methods=["POST"])
-    api.add_api_route(base + "/{row_id}/lines/{line_id}", patch_line, methods=["PATCH"])
-    api.add_api_route(base + "/{row_id}/lines/{line_id}", delete_line, methods=["DELETE"])
-    api.add_api_route(base + "/{row_id}/attachments", add_files, methods=["POST"])
+class VoucherLineIn(BaseModel):
+    type: str
+    id: int
 
 
-register_ledger_routes("purchase")
-register_ledger_routes("expense")
+class VoucherIn(BaseModel):
+    date: Optional[str] = None
+    kind: str = "voucher"
+    source: Optional[str] = None
+    payment_type: str = "company_check"
+    payee: str = ""
+    check_no: str = ""
+    payment_details: str = ""
+    checked_by: str = ""
+    received_by: str = ""
+    remarks: str = ""
+    lines: List[VoucherLineIn] = []
+
+
+VOUCHER_SQL = """
+    SELECT v.*, (SELECT COUNT(*) FROM voucher_lines l WHERE l.voucher_id = v.id) AS line_count
+    FROM vouchers v
+"""
+
+
+def get_voucher_row(cur, vid: int):
+    cur.execute(VOUCHER_SQL + " WHERE v.id = %s;", (vid,))
+    v = one(cur)
+    if not v:
+        raise HTTPException(404, "Voucher not found.")
+    cur.execute("""SELECT vl.id AS line_id, vl.record_type AS type, vl.record_id AS id, vl.amount,
+                          COALESCE(p.purchase_no, e.expense_no) AS no,
+                          COALESCE((p.purchased_at AT TIME ZONE 'Asia/Manila')::date, (e.spent_at AT TIME ZONE 'Asia/Manila')::date) AS date,
+                          COALESCE(sp.name, se.name) AS supplier, COALESCE(p.receipt_number, e.receipt_number) AS receipt_number,
+                          COALESCE(p.vat_treatment, e.vat_treatment) AS vat_treatment, COALESCE(p.subtotal, e.subtotal) AS subtotal,
+                          COALESCE(p.vat, e.vat) AS vat, COALESCE(p.discount, e.discount) AS discount, COALESCE(p.total, e.total) AS record_total,
+                          COALESCE((SELECT string_agg(l.item_name, ', ' ORDER BY l.line_no) FROM purchase_lines l WHERE l.purchase_id = p.id),
+                                   (SELECT string_agg(DISTINCT l.category, ', ') FROM expense_lines l WHERE l.expense_id = e.id),
+                                   (SELECT string_agg(i.item, ', ') FROM expense_items i WHERE i.expense_id = e.id)) AS description
+                     FROM voucher_lines vl
+                     LEFT JOIN purchases p ON vl.record_type = 'purchase' AND p.id = vl.record_id LEFT JOIN suppliers sp ON sp.id = p.supplier_id
+                     LEFT JOIN expenses e ON vl.record_type = 'expense' AND e.id = vl.record_id LEFT JOIN suppliers se ON se.id = e.supplier_id
+                    WHERE vl.voucher_id = %s ORDER BY vl.id;""", (vid,))
+    v["lines"] = rows(cur)
+    for l in v["lines"]:
+        l["net_of_vat"] = round(l["subtotal"] - l["vat"], 2) if l["vat_treatment"] == "inclusive" else l["subtotal"]
+    v["payment_type_label"] = VOUCHER_PAYMENTS.get(v["payment_type"], v["payment_type"])
+    v["source_label"] = REP_SOURCES.get(v["source"]) if v["source"] else None
+    return v
+
+
+@api.get("/vouchers")
+def list_vouchers(kind: str = "voucher", source: str = "", status: str = "", q: str = "",
+                  date_from: Optional[date] = None, date_to: Optional[date] = None):
+    sql, params = VOUCHER_SQL + " WHERE v.kind = %s", [kind]
+    if source:
+        sql += " AND v.source = %s"; params.append(source)
+    if status:
+        sql += " AND v.status = %s"; params.append(status)
+    if date_from:
+        sql += " AND v.vdate >= %s"; params.append(date_from)
+    if date_to:
+        sql += " AND v.vdate <= %s"; params.append(date_to)
+    if q.strip():
+        sql += " AND (v.voucher_no ILIKE %s OR v.payee ILIKE %s OR v.check_no ILIKE %s OR v.remarks ILIKE %s)"
+        params += [f"%{q.strip()}%"] * 4
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(sql + " ORDER BY v.vdate DESC, v.id DESC LIMIT 500;", params)
+        out = rows(cur)
+    for v in out:
+        v["payment_type_label"] = VOUCHER_PAYMENTS.get(v["payment_type"], v["payment_type"])
+    return out
+
+
+@api.get("/vouchers/{vid}")
+def get_voucher(vid: int):
+    with db() as conn, conn.cursor() as cur:
+        return get_voucher_row(cur, vid)
+
+
+@api.post("/vouchers")
+def create_voucher(p: VoucherIn, token: str = Depends(require_login)):
+    rep = p.kind == "replenishment"
+    if p.payment_type not in VOUCHER_PAYMENTS:
+        raise HTTPException(400, "Payment type must be Company Check or Company Online.")
+    if rep and p.source not in REP_SOURCES:
+        raise HTTPException(400, "Choose whose payments this replenishment pays back.")
+    if not p.lines:
+        raise HTTPException(400, f"Add at least one purchase or expense to the {'replenishment' if rep else 'voucher'}.")
+    try:
+        vdate = date.fromisoformat(str(p.date)[:10]) if p.date else today_manila()
+    except ValueError:
+        raise HTTPException(400, "That date isn't valid.")
+    with db() as conn, conn.cursor() as cur:
+        no = next_no(cur, "REP" if rep else "VOU")
+        cur.execute("""INSERT INTO vouchers (voucher_no, vdate, kind, source, payment_type, payee, check_no, payment_details, checked_by,
+                          received_by, remarks, created_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id;""",
+                    (no, vdate, "replenishment" if rep else "voucher", p.source if rep else None, p.payment_type, p.payee.strip(),
+                     p.check_no.strip(), p.payment_details.strip(), p.checked_by.strip(), p.received_by.strip(), p.remarks.strip(),
+                     who_name(cur, token)))
+        vid = cur.fetchone()["id"]
+        total, seen, sup = 0.0, set(), "unset"
+        for ln in p.lines:
+            if ln.type not in ("purchase", "expense") or (ln.type, ln.id) in seen:
+                continue
+            seen.add((ln.type, ln.id))
+            tbl, nocol = ("purchases", "purchase_no") if ln.type == "purchase" else ("expenses", "expense_no")
+            cur.execute(f"SELECT {nocol} AS no, status, voucher_id, total, amount_paid, supplier_id, payment FROM {tbl} WHERE id = %s FOR UPDATE;", (ln.id,))
+            r = cur.fetchone()
+            if not r:
+                raise HTTPException(400, f"{ln.type} #{ln.id} not found.")
+            if r["status"] != "unpaid" or r["voucher_id"]:
+                raise HTTPException(400, f"{r['no']} is {'already on a voucher' if r['voucher_id'] else r['status']} — refresh the list.")
+            if rep and r["payment"] != p.source:
+                raise HTTPException(400, f"{r['no']} wasn't paid by {REP_SOURCES[p.source]}.")
+            if not rep:
+                if r["payment"] != "unpaid":
+                    raise HTTPException(400, f"{r['no']} was paid by {RECORD_PAYMENTS.get(r['payment'], r['payment'])} — it goes through Replenishment.")
+                if sup == "unset":
+                    sup = r["supplier_id"]
+                elif r["supplier_id"] != sup:
+                    raise HTTPException(400, f"A voucher is for one supplier only — {r['no']} is from a different supplier.")
+            amount = round(float(r["total"]) - float(r["amount_paid"]), 2)
+            cur.execute("INSERT INTO voucher_lines (voucher_id, record_type, record_id, amount) VALUES (%s,%s,%s,%s);", (vid, ln.type, ln.id, amount))
+            cur.execute(f"UPDATE {tbl} SET voucher_id = %s, amount_paid = total, status = 'paid' WHERE id = %s;", (vid, ln.id))
+            total += amount
+        cur.execute("UPDATE vouchers SET total = %s WHERE id = %s;", (round(total, 2), vid))
+        return get_voucher_row(cur, vid)
+
+
+class VoucherEditIn(BaseModel):
+    date: Optional[str] = None
+    payment_type: str = "company_check"
+    payee: str = ""
+    check_no: str = ""
+    payment_details: str = ""
+    checked_by: str = ""
+    received_by: str = ""
+    remarks: str = ""
+
+
+@api.put("/vouchers/{vid}")
+def edit_voucher(vid: int, p: VoucherEditIn):
+    if p.payment_type not in VOUCHER_PAYMENTS:
+        raise HTTPException(400, "Payment type must be Company Check or Company Online.")
+    with db() as conn, conn.cursor() as cur:
+        v = get_voucher_row(cur, vid)
+        if v["status"] == "void":
+            raise HTTPException(400, "This voucher is void.")
+        vdate = date.fromisoformat(str(p.date)[:10]) if p.date else v["vdate"]
+        cur.execute("""UPDATE vouchers SET vdate=%s, payment_type=%s, payee=%s, check_no=%s, payment_details=%s, checked_by=%s,
+                          received_by=%s, remarks=%s WHERE id = %s;""",
+                    (vdate, p.payment_type, p.payee.strip(), p.check_no.strip(), p.payment_details.strip(), p.checked_by.strip(),
+                     p.received_by.strip(), p.remarks.strip(), vid))
+        return get_voucher_row(cur, vid)
+
+
+@api.post("/vouchers/{vid}/void")
+def void_voucher(vid: int, p: VoidIn):
+    if not p.reason.strip():
+        raise HTTPException(400, "Give a reason for voiding.")
+    with db() as conn, conn.cursor() as cur:
+        v = get_voucher_row(cur, vid)
+        if v["status"] == "void":
+            raise HTTPException(400, "Already void.")
+        for l in v["lines"]:
+            tbl = "purchases" if l["type"] == "purchase" else "expenses"
+            cur.execute(f"UPDATE {tbl} SET voucher_id = NULL, amount_paid = 0, status = 'unpaid' WHERE id = %s AND voucher_id = %s;", (l["id"], vid))
+        cur.execute("UPDATE vouchers SET status = 'void', void_reason = %s, voided_at = now() WHERE id = %s;", (p.reason.strip(), vid))
+        return get_voucher_row(cur, vid)
+
 
 
 @api.delete("/attachments/{attachment_id}")
@@ -1628,13 +2274,13 @@ def period_numbers(cur, start_excl: Optional[date], end_incl: date):
     """, q)
     s = one(cur)
     cur.execute(f"""
-        SELECT COALESCE(SUM(l.amount), 0) AS total FROM purchase_lines l JOIN purchases p ON p.id = l.purchase_id
-        WHERE {day('p.purchased_at')} > %(lo)s AND {day('p.purchased_at')} <= %(hi)s;
+        SELECT COALESCE(SUM(p.total), 0) AS total FROM purchases p
+        WHERE p.status <> 'void' AND {day('p.purchased_at')} > %(lo)s AND {day('p.purchased_at')} <= %(hi)s;
     """, q)
     purchases = one(cur)["total"]
     cur.execute(f"""
-        SELECT COALESCE(SUM(l.amount), 0) AS total FROM expense_lines l JOIN expenses e ON e.id = l.expense_id
-        WHERE {day('e.spent_at')} > %(lo)s AND {day('e.spent_at')} <= %(hi)s;
+        SELECT COALESCE(SUM(e.total), 0) AS total FROM expenses e
+        WHERE e.status <> 'void' AND {day('e.spent_at')} > %(lo)s AND {day('e.spent_at')} <= %(hi)s;
     """, q)
     expenses = one(cur)["total"]
     cur.execute(f"""
@@ -1696,12 +2342,10 @@ def dashboard(date_from: Optional[date] = None, date_to: Optional[date] = None):
         open_n = cur.fetchone()["n"]
         receivables = outstanding_receivables(cur)
         cur.execute(f"""
-            SELECT COALESCE(SUM(l.amount), 0) AS total FROM (
-              SELECT (SELECT SUM(amount) FROM purchase_lines WHERE purchase_id = p.id) AS amount
-                FROM purchases p WHERE p.payment_method IN ('Gino', 'Credit Card') AND p.settled_at IS NULL
+            SELECT COALESCE(SUM(amount), 0) AS total FROM (
+              SELECT total - amount_paid AS amount FROM purchases WHERE status = 'unpaid' AND payment IN ('gino', 'credit_card')
               UNION ALL
-              SELECT (SELECT SUM(amount) FROM expense_lines WHERE expense_id = e.id)
-                FROM expenses e WHERE e.payment_method IN ('Gino', 'Credit Card') AND e.settled_at IS NULL) l;
+              SELECT total - amount_paid FROM expenses WHERE status = 'unpaid' AND payment IN ('gino', 'credit_card')) l;
         """)
         liabilities = one(cur)["total"]
         cur.execute(f"""
@@ -1936,59 +2580,6 @@ def delete_payment(payment_id: int):
 # Liabilities (paid by Gino or credit card → owed back until settled)
 # ----------------------------------------------------------------------------
 
-class SettleIn(BaseModel):
-    method: str = "GCash"
-    settled_at: Optional[datetime] = None
-
-
-@api.get("/liabilities")
-def list_liabilities(show: str = "unpaid"):
-    out = []
-    with db() as conn, conn.cursor() as cur:
-        for kind in ("purchase", "expense"):
-            L = LEDGERS[kind]
-            cur.execute(ledger_select(kind) + f"""
-                WHERE h.payment_method IN ('Gino', 'Credit Card') AND (%s = 'all' OR h.settled_at IS NULL)
-                ORDER BY h.{L['when']};
-            """, (show,))
-            for r in rows(cur):
-                r["kind"] = kind
-                r["when"] = r[L["when"]]
-                r["description"] = ", ".join(l.get("item_name") or l.get("particulars") for l in r["lines"])
-                out.append(r)
-    out.sort(key=lambda r: r["when"], reverse=True)
-    unpaid = [r for r in out if not r["settled_at"]]
-    return {"entries": out,
-            "unpaid_total": round(sum(r["total"] for r in unpaid), 2),
-            "unpaid_by_method": {m: round(sum(r["total"] for r in unpaid if r["payment_method"] == m), 2) for m in LIABILITY_METHODS}}
-
-
-def register_liability_routes(kind: str):
-    L = LEDGERS[kind]
-
-    def settle(row_id: int, p: SettleIn):
-        with db() as conn, conn.cursor() as cur:
-            x = fetch_ledger(cur, kind, row_id)
-            if x["payment_method"] not in LIABILITY_METHODS:
-                raise HTTPException(400, "Only entries paid by Gino or Credit Card are liabilities.")
-            if x["settled_at"]:
-                raise HTTPException(400, "Already settled.")
-            cur.execute(f"UPDATE {L['table']} SET settled_at = COALESCE(%s, now()), settled_method = %s WHERE id = %s;",
-                        (p.settled_at, as_sale_method(p.method), row_id))
-            return fetch_ledger(cur, kind, row_id)
-
-    def unsettle(row_id: int):
-        with db() as conn, conn.cursor() as cur:
-            fetch_ledger(cur, kind, row_id)
-            cur.execute(f"UPDATE {L['table']} SET settled_at = NULL, settled_method = NULL WHERE id = %s;", (row_id,))
-            return fetch_ledger(cur, kind, row_id)
-
-    api.add_api_route(f"/liabilities/{kind}/{{row_id}}/reimburse", settle, methods=["POST"])
-    api.add_api_route(f"/liabilities/{kind}/{{row_id}}/unsettle", unsettle, methods=["POST"])
-
-
-register_liability_routes("purchase")
-register_liability_routes("expense")
 
 
 # ----------------------------------------------------------------------------
@@ -2120,7 +2711,7 @@ INGREDIENT_SQL = """
     SELECT ri.id, ri.brand, ri.name, ri.material_id, ri.notes,
            m.name AS material_name, m.variant AS material_variant, m.base_unit, m.content_qty, m.unit_cost AS material_cost,
            (SELECT MAX(pu.purchased_at) FROM purchase_lines pl JOIN purchases pu ON pu.id = pl.purchase_id
-             WHERE pl.item_id = ri.material_id AND pl.qty > 0) AS last_purchased_at,
+             WHERE pl.item_id = ri.material_id AND pl.qty > 0 AND pu.status <> 'void') AS last_purchased_at,
            (SELECT COUNT(DISTINCT bl.recipe_id) FROM batch_recipe_lines bl WHERE bl.ingredient_id = ri.id) AS used_in
     FROM recipe_ingredients ri LEFT JOIN items m ON m.id = ri.material_id
 """

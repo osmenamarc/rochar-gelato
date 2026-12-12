@@ -679,3 +679,198 @@ BEGIN
    WHERE b.id = x.recipe_id AND b.prep_notes = '';
   INSERT INTO app_secrets (key, value) VALUES ('prep_notes_moved', now()::text);
 END $$;
+
+-- ============================================================================
+-- v24: PURCHASING LIKE THE YAPPARI SYSTEM — units of measure, Product List
+-- (materials with a base UOM + allowed purchase/bulk UOMs), Suppliers,
+-- Purchases & Expenses with receipt / VAT / Unpaid-or-Gino payment,
+-- Vouchering (pay suppliers) and Replenishment (pay Gino back).
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS uoms (
+    id         SERIAL PRIMARY KEY,
+    code       TEXT UNIQUE NOT NULL,
+    name       TEXT NOT NULL,
+    kind       TEXT NOT NULL,          -- measure (converts by factor to base_code) | count | bulk
+    base_code  TEXT,                   -- measure only: 'g' or 'mL'
+    factor     NUMERIC(18,6),          -- measure only: 1 unit = factor × base
+    active     BOOLEAN NOT NULL DEFAULT true,
+    sort       INT NOT NULL DEFAULT 0
+);
+INSERT INTO uoms (code, name, kind, base_code, factor, sort) VALUES
+  ('g','Gram','measure','g',1,1), ('kg','Kilogram','measure','g',1000,2), ('mL','Millilitre','measure','mL',1,3), ('L','Litre','measure','mL',1000,4),
+  ('pc','pc','count',NULL,NULL,10), ('bottle','bottle','count',NULL,NULL,11), ('can','can','count',NULL,NULL,12), ('jar','jar','count',NULL,NULL,13),
+  ('pouch','pouch','count',NULL,NULL,14), ('sachet','sachet','count',NULL,NULL,15), ('pack','pack','count',NULL,NULL,16), ('box','box','count',NULL,NULL,17),
+  ('block','block','count',NULL,NULL,18), ('bar','bar','count',NULL,NULL,19), ('roll','roll','count',NULL,NULL,20), ('tub','tub','count',NULL,NULL,21),
+  ('case','case','bulk',NULL,NULL,30), ('carton','carton','bulk',NULL,NULL,31), ('sack','sack','bulk',NULL,NULL,32), ('bag','bag','bulk',NULL,NULL,33),
+  ('tray','tray','bulk',NULL,NULL,34), ('dozen','dozen','bulk',NULL,NULL,35)
+ON CONFLICT (code) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS suppliers (
+    id              SERIAL PRIMARY KEY,
+    name            TEXT NOT NULL,
+    tin             TEXT NOT NULL DEFAULT '',
+    contact_person  TEXT NOT NULL DEFAULT '',
+    contact_number  TEXT NOT NULL DEFAULT '',
+    address         TEXT NOT NULL DEFAULT '',
+    email           TEXT NOT NULL DEFAULT '',
+    terms           TEXT NOT NULL DEFAULT '',
+    receipt_type    TEXT NOT NULL DEFAULT '',
+    active          BOOLEAN NOT NULL DEFAULT true,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS suppliers_name_idx ON suppliers (lower(name));
+
+CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, n INT NOT NULL DEFAULT 0);
+
+-- Product List fields on materials
+ALTER TABLE items ADD COLUMN IF NOT EXISTS base_uom      TEXT NOT NULL DEFAULT '';
+ALTER TABLE items ADD COLUMN IF NOT EXISTS purchase_uoms JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE items ADD COLUMN IF NOT EXISTS bulk_uoms     JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE items ADD COLUMN IF NOT EXISTS uom_contents  JSONB NOT NULL DEFAULT '{}';   -- remembered: base units in one purchase unit
+-- cost per gram needs more than 2 decimals
+DO $$ BEGIN
+  IF (SELECT numeric_scale FROM information_schema.columns WHERE table_name = 'items' AND column_name = 'unit_cost') < 6 THEN
+    ALTER TABLE items ALTER COLUMN unit_cost TYPE NUMERIC(16,6);
+  END IF;
+  IF (SELECT numeric_scale FROM information_schema.columns WHERE table_name = 'count_lines' AND column_name = 'unit_cost') < 6 THEN
+    ALTER TABLE count_lines ALTER COLUMN unit_cost TYPE NUMERIC(16,6);
+  END IF;
+END $$;
+
+-- Purchases / expenses get the Yappari header fields
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS purchase_no    TEXT;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS supplier_id    INT REFERENCES suppliers(id);
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS receipt_type   TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS receipt_number TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS vat_treatment  TEXT NOT NULL DEFAULT 'non_vat';
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS subtotal       NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS vat            NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS discount       NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS total          NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS amount_paid    NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS status         TEXT NOT NULL DEFAULT 'paid';      -- unpaid | paid | void
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS payment        TEXT NOT NULL DEFAULT 'company';   -- unpaid → Vouchering, gino → Replenishment, company = paid already (old records)
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS voucher_id     INT;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS void_reason    TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS voided_at      TIMESTAMPTZ;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS created_by     TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchase_lines ADD COLUMN IF NOT EXISTS line_no      INT NOT NULL DEFAULT 0;
+ALTER TABLE purchase_lines ADD COLUMN IF NOT EXISTS purchase_uom TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchase_lines ADD COLUMN IF NOT EXISTS contents     NUMERIC(18,6);            -- base units in one purchase unit
+ALTER TABLE purchase_lines ADD COLUMN IF NOT EXISTS unit_cost    NUMERIC(14,4) NOT NULL DEFAULT 0;
+ALTER TABLE purchase_lines ADD COLUMN IF NOT EXISTS base_qty     NUMERIC(18,3) NOT NULL DEFAULT 0;
+ALTER TABLE purchase_lines ADD COLUMN IF NOT EXISTS base_uom     TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS expense_no     TEXT;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS supplier_id    INT REFERENCES suppliers(id);
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS receipt_type   TEXT NOT NULL DEFAULT '';
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS receipt_number TEXT NOT NULL DEFAULT '';
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS vat_treatment  TEXT NOT NULL DEFAULT 'non_vat';
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS subtotal       NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS vat            NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS discount       NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS total          NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS amount_paid    NUMERIC(14,2) NOT NULL DEFAULT 0;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS status         TEXT NOT NULL DEFAULT 'paid';
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS payment        TEXT NOT NULL DEFAULT 'company';
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS voucher_id     INT;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS void_reason    TEXT NOT NULL DEFAULT '';
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS voided_at      TIMESTAMPTZ;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS created_by     TEXT NOT NULL DEFAULT '';
+ALTER TABLE expense_lines ADD COLUMN IF NOT EXISTS line_no  INT NOT NULL DEFAULT 0;
+ALTER TABLE expense_lines ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'Miscellaneous';
+CREATE TABLE IF NOT EXISTS expense_items (
+    id            SERIAL PRIMARY KEY,
+    expense_id    INT NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+    line_no       INT NOT NULL DEFAULT 0,
+    item          TEXT NOT NULL,
+    qty           NUMERIC(14,3) NOT NULL DEFAULT 1,
+    uom           TEXT NOT NULL DEFAULT '',
+    qty_per_bulk  NUMERIC(14,3) NOT NULL DEFAULT 1,
+    unit_cost     NUMERIC(14,2) NOT NULL DEFAULT 0,
+    subtotal      NUMERIC(14,2) NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS vouchers (
+    id               SERIAL PRIMARY KEY,
+    voucher_no       TEXT UNIQUE NOT NULL,
+    vdate            DATE NOT NULL,
+    kind             TEXT NOT NULL DEFAULT 'voucher',    -- voucher (pays a supplier) | replenishment (pays Gino back)
+    source           TEXT,                               -- replenishment: gino | credit_card
+    payment_type     TEXT NOT NULL DEFAULT 'company_check',   -- company_check | company_online
+    payee            TEXT NOT NULL DEFAULT '',
+    check_no         TEXT NOT NULL DEFAULT '',
+    payment_details  TEXT NOT NULL DEFAULT '',
+    checked_by       TEXT NOT NULL DEFAULT '',
+    received_by      TEXT NOT NULL DEFAULT '',
+    remarks          TEXT NOT NULL DEFAULT '',
+    total            NUMERIC(14,2) NOT NULL DEFAULT 0,
+    status           TEXT NOT NULL DEFAULT 'open',        -- open | void
+    void_reason      TEXT NOT NULL DEFAULT '',
+    voided_at        TIMESTAMPTZ,
+    created_by       TEXT NOT NULL DEFAULT '',
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS voucher_lines (
+    id           SERIAL PRIMARY KEY,
+    voucher_id   INT NOT NULL REFERENCES vouchers(id) ON DELETE CASCADE,
+    record_type  TEXT NOT NULL,      -- purchase | expense
+    record_id    INT NOT NULL,
+    amount       NUMERIC(14,2) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_voucher_lines_record ON voucher_lines (record_type, record_id);
+
+-- One-time move of everything already recorded into the new format.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_secrets WHERE key = 'purchasing_v24') THEN RETURN; END IF;
+  -- purchase lines: old qty was in "buy units" of content_qty base units each
+  UPDATE purchase_lines l SET
+      line_no = x.rn,
+      base_uom = CASE lower(COALESCE(i.base_unit, '')) WHEN 'g' THEN 'g' WHEN 'gram' THEN 'g' WHEN 'grams' THEN 'g' WHEN 'kg' THEN 'kg'
+                   WHEN 'ml' THEN 'mL' WHEN 'l' THEN 'L' ELSE 'pc' END,
+      purchase_uom = CASE WHEN COALESCE(i.content_qty, 1) <> 1 AND COALESCE(i.base_unit, '') <> '' THEN 'pack'
+                   ELSE CASE lower(COALESCE(i.base_unit, '')) WHEN 'g' THEN 'g' WHEN 'gram' THEN 'g' WHEN 'grams' THEN 'g' WHEN 'kg' THEN 'kg'
+                   WHEN 'ml' THEN 'mL' WHEN 'l' THEN 'L' ELSE 'pc' END END,
+      contents = CASE WHEN COALESCE(i.content_qty, 1) <> 1 AND COALESCE(i.base_unit, '') <> '' THEN i.content_qty ELSE NULL END,
+      unit_cost = CASE WHEN l.qty > 0 THEN ROUND(l.amount / l.qty, 4) ELSE 0 END,
+      base_qty = l.qty * CASE WHEN COALESCE(i.base_unit, '') <> '' THEN COALESCE(i.content_qty, 1) ELSE 1 END
+    FROM (SELECT id, row_number() OVER (PARTITION BY purchase_id ORDER BY id) AS rn FROM purchase_lines) x
+    LEFT JOIN items i ON true
+   WHERE x.id = l.id AND i.id = l.item_id;
+  UPDATE purchase_lines l SET line_no = x.rn, base_uom = 'pc', purchase_uom = 'pc', base_qty = l.qty,
+         unit_cost = CASE WHEN l.qty > 0 THEN ROUND(l.amount / l.qty, 4) ELSE 0 END
+    FROM (SELECT id, row_number() OVER (PARTITION BY purchase_id ORDER BY id) AS rn FROM purchase_lines) x
+   WHERE x.id = l.id AND (l.item_id IS NULL OR l.line_no = 0);
+  -- materials: base UOM from the old recipe unit; cost becomes per base unit
+  UPDATE items SET
+      base_uom = CASE lower(base_unit) WHEN 'g' THEN 'g' WHEN 'gram' THEN 'g' WHEN 'grams' THEN 'g' WHEN 'kg' THEN 'kg'
+                   WHEN 'ml' THEN 'mL' WHEN 'l' THEN 'L' ELSE 'pc' END,
+      purchase_uoms = CASE WHEN content_qty <> 1 AND base_unit <> '' THEN '["pack"]'::jsonb
+                   ELSE jsonb_build_array(CASE lower(base_unit) WHEN 'g' THEN 'g' WHEN 'gram' THEN 'g' WHEN 'grams' THEN 'g' WHEN 'kg' THEN 'kg'
+                   WHEN 'ml' THEN 'mL' WHEN 'l' THEN 'L' ELSE 'pc' END) END,
+      uom_contents = CASE WHEN content_qty <> 1 AND base_unit <> '' THEN jsonb_build_object('pack', content_qty) ELSE '{}'::jsonb END,
+      unit_cost = CASE WHEN base_unit <> '' AND content_qty > 0 THEN unit_cost / content_qty ELSE unit_cost END
+   WHERE category IN ('Raw Material', 'Packaging');
+  UPDATE items SET base_unit = base_uom, content_qty = 1 WHERE category IN ('Raw Material', 'Packaging');
+  -- headers
+  UPDATE purchases p SET purchase_no = 'PUR-' || lpad(p.id::text, 6, '0'),
+      subtotal = COALESCE((SELECT SUM(amount) FROM purchase_lines WHERE purchase_id = p.id), 0),
+      total    = COALESCE((SELECT SUM(amount) FROM purchase_lines WHERE purchase_id = p.id), 0),
+      payment  = CASE WHEN p.payment_method = 'Gino' AND p.settled_at IS NULL THEN 'gino'
+                      WHEN p.payment_method = 'Credit Card' AND p.settled_at IS NULL THEN 'credit_card' ELSE 'company' END,
+      status   = CASE WHEN p.payment_method IN ('Gino', 'Credit Card') AND p.settled_at IS NULL THEN 'unpaid' ELSE 'paid' END;
+  UPDATE purchases SET amount_paid = CASE WHEN status = 'paid' THEN total ELSE 0 END;
+  UPDATE expense_lines l SET line_no = x.rn, category = 'Miscellaneous'
+    FROM (SELECT id, row_number() OVER (PARTITION BY expense_id ORDER BY id) AS rn FROM expense_lines) x WHERE x.id = l.id;
+  UPDATE expenses e SET expense_no = 'EXP-' || lpad(e.id::text, 6, '0'),
+      subtotal = COALESCE((SELECT SUM(amount) FROM expense_lines WHERE expense_id = e.id), 0),
+      total    = COALESCE((SELECT SUM(amount) FROM expense_lines WHERE expense_id = e.id), 0),
+      payment  = CASE WHEN e.payment_method = 'Gino' AND e.settled_at IS NULL THEN 'gino'
+                      WHEN e.payment_method = 'Credit Card' AND e.settled_at IS NULL THEN 'credit_card' ELSE 'company' END,
+      status   = CASE WHEN e.payment_method IN ('Gino', 'Credit Card') AND e.settled_at IS NULL THEN 'unpaid' ELSE 'paid' END;
+  UPDATE expenses SET amount_paid = CASE WHEN status = 'paid' THEN total ELSE 0 END;
+  INSERT INTO counters (name, n) VALUES ('PUR', COALESCE((SELECT MAX(id) FROM purchases), 0)), ('EXP', COALESCE((SELECT MAX(id) FROM expenses), 0))
+    ON CONFLICT (name) DO UPDATE SET n = EXCLUDED.n;
+  INSERT INTO app_secrets (key, value) VALUES ('purchasing_v24', now()::text);
+END $$;

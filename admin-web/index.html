@@ -381,6 +381,73 @@
   .kx-q:empty, .kx-tile:not(.in) .kx-minus { display: none; }
   .pos-bar { position: sticky; bottom: 0; margin: 14px -4px 0; border-radius: 18px; border: none; z-index: 5; }
   body.mobile .pos-bar { bottom: calc(74px + env(safe-area-inset-bottom)); padding-bottom: 12px; }
+
+  /* ---------- Purchasing (Product List, Suppliers, Purchases, Expenses, Vouchering, Replenishment) ---------- */
+  dialog.wide { width: 1100px; }
+  .pf-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .pf-search { flex: 1; min-width: 200px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: #fff; font: inherit; }
+  .pf-range { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 4px 8px; }
+  .pf-range input { border: none; background: none; font: inherit; padding: 5px 2px; }
+  .pf-toolbar select, .pf-toolbar .cs-btn { min-width: 150px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: #fff; font: inherit; }
+  .pf-table th { font-weight: 600; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .pf-table td { vertical-align: middle; }
+  .pf-table tr.void-row td { color: var(--muted); text-decoration: line-through; }
+  .pf-table tr.void-row td:last-child { text-decoration: none; }
+  .pv-head { display: flex; gap: 18px; align-items: flex-start; margin-bottom: 8px; }
+  .pv-head .photo-lg { width: 120px; height: 120px; object-fit: cover; border-radius: 14px; flex: none; }
+  .pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; flex: 1; margin-bottom: 12px; }
+  .pv-grid.wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pv-grid > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .pv-grid span { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .pv-grid b { font-weight: 600; }
+  .pv-grid small { font-size: 12px; }
+  .pv-sub { margin: 16px 0 6px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+  .void-note { background: var(--red-bg); color: var(--red); border-radius: 10px; padding: 8px 12px; font-weight: 600; }
+  .uom-checks { display: flex; flex-wrap: wrap; gap: 6px; }
+  .uom-checks label { cursor: pointer; }
+  .uom-checks input { display: none; }
+  .uom-checks span { display: inline-block; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; background: #fff; transition: background-color .2s, color .2s, border-color .2s; }
+  .uom-checks input:checked + span { background: #7a4a2c; color: #fff; border-color: transparent; }
+  .pform .pf-sec { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+  .pform .pf-sec:first-child { border-top: none; margin-top: 0; padding-top: 0; }
+  .pform h4 { margin: 0 0 10px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+  .pf-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
+  .pl-head, .pl-row { display: grid; grid-template-columns: minmax(180px, 2.2fr) 100px 80px 130px 120px 110px 30px; gap: 8px; align-items: center; }
+  .pl-head.ei, .pl-row.ei { grid-template-columns: minmax(160px, 2fr) 80px 100px 90px 110px 110px 30px; }
+  .pl-head.el, .pl-row.el { grid-template-columns: minmax(160px, 1.2fr) minmax(160px, 2fr) 130px 30px; }
+  .pl-head { font-size: 11.5px; color: var(--muted); padding: 0 2px 4px; }
+  .pl-row { margin-bottom: 8px; }
+  .pl-row input, .pl-row select, .pl-row .cs-btn { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; background: #fff; font: inherit; }
+  .pl-row select:disabled { opacity: .5; }
+  .pl-contents { display: flex; align-items: center; gap: 4px; }
+  .pl-contents small { color: var(--muted); white-space: nowrap; font-size: 11px; }
+  .pl-tot { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pl-row .rm { background: none; border: none; color: var(--red); font-size: 20px; cursor: pointer; }
+  .pf-bottom { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; margin-top: 12px; }
+  .pf-sum { width: 100%; }
+  .pf-sum td { padding: 6px 4px; border-bottom: 1px solid var(--border); }
+  .pf-sum tr.tot td { font-weight: 700; font-size: 16px; border-bottom: none; border-top: 2px solid var(--ink); }
+  .vf-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 6px 0 12px; }
+  .vf-pane { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: #fff; }
+  .vf-ph { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); background: #faf6f1; }
+  .vf-body { max-height: 320px; overflow-y: auto; padding: 6px; }
+  .vf-row { display: flex; justify-content: space-between; gap: 10px; padding: 10px; border-radius: 10px; cursor: pointer; transition: background-color .2s; }
+  .vf-row:hover { background: #f6f0ea; }
+  .vf-sum { max-width: 340px; margin-left: auto; }
+  .pf-cards { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .pf-card { background: #fff; border-radius: 16px; padding: 14px 18px; box-shadow: 0 1px 6px rgba(50,34,24,.07); display: flex; flex-direction: column; gap: 2px; min-width: 240px; }
+  .pf-card span { font-size: 12px; color: var(--muted); }
+  .pf-card b { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .pf-card small { color: var(--muted); }
+  @media (max-width: 760px) {
+    .pf-g3, .pv-grid, .pv-grid.wide { grid-template-columns: 1fr 1fr; }
+    .pf-bottom, .vf-split { grid-template-columns: 1fr; }
+    .pl-head { display: none; }
+    .pl-row, .pl-row.ei, .pl-row.el { grid-template-columns: 1fr 1fr; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+    .pl-row > :first-child { grid-column: 1 / -1; }
+    .pl-row .rm { justify-self: end; }
+    .pl-row .pl-nc:empty { display: none; }
+  }
   .cs-preview { margin: 0; white-space: pre-wrap; font: 13px/1.45 Inter, sans-serif; background: #fff; border: 1px dashed var(--border); border-radius: 8px; padding: 10px; }
   .cs-buttons { max-width: 420px; }
   .var-box { border: 1px dashed #e2d2bf; border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; background: #fff; }
@@ -900,8 +967,8 @@ const REFRESH_MS = 15000;
 const NAV_GROUPS = [
   ["DASHBOARD", [["dashboard", "Dashboard"], ["sales", "Sales"], ["schedule", "Schedule"]]],
   ["CLIENTS", [["customers", "Customers"], ["resellers", "Resellers"]]],
-  ["FINANCE", [["reconciliation", "Reconciliation"], ["receivables", "Receivables"], ["liabilities", "Liabilities"]]],
-  ["OPERATIONS", [["products", "Products"], ["recipes", "Recipes"], ["materials", "Materials"], ["purchases", "Purchases"], ["expenses", "Expenses"], ["inventory", "Inventory"]]],
+  ["FINANCE", [["reconciliation", "Reconciliation"], ["receivables", "Receivables"], ["vouchering", "Vouchering"], ["replenishment", "Replenishment"]]],
+  ["OPERATIONS", [["products", "Products"], ["recipes", "Recipes"], ["materials", "Product List"], ["suppliers", "Suppliers"], ["purchases", "Purchases"], ["expenses", "Expenses"], ["inventory", "Inventory"]]],
   ["SYSTEM", [["settings", "Settings"], ["system", "System"]]],
 ];
 const TABS = MODE === "mobile"
@@ -1007,8 +1074,9 @@ async function copyText(text, label) {
 function fileUrl(id) { return `${API_BASE}/files/${id}?token=${encodeURIComponent(TOKEN)}`; }
 
 // ---------------------------------------------------------------- modal
-function openModal(title, html, tools = "") {
+function openModal(title, html, tools = "", opts = {}) {
   const d = $("#modal"), body = $("#modalBody"), wasOpen = d.open && !d.classList.contains("closing");
+  d.classList.toggle("wide", !!opts.wide);
   $("#modalTitle").textContent = title; body.innerHTML = html; $("#modalTools").innerHTML = tools;
   if (wasOpen) { body.classList.remove("swap"); void body.offsetWidth; body.classList.add("swap"); }
   d.classList.remove("closing");
@@ -1263,6 +1331,9 @@ const ICON_PATHS = {
   liabilities: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
   recipes: '<path d="M6 3h11a1 1 0 011 1v16a1 1 0 01-1 1H6a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M8 7h7M8 11h7M8 15h4"/>',
   materials: '<path d="M4 20h16M6 20V10l6-6 6 6v10"/><path d="M10 20v-5h4v5"/>',
+  suppliers: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
+  vouchering: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 13l2 2 4-4"/>',
+  replenishment: '<path d="M3 7h18v12H3z"/><path d="M3 11h18M16 15h2"/><path d="M8 3l-3 4M16 3l3 4"/>',
   inventory: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 10l1.5 1.5L14 8M9 16h6"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
 };
@@ -2605,251 +2676,558 @@ async function voidSale(id) {
 }
 
 // ============================================================================
-// PURCHASES + EXPENSES — entry forms (phone screen or web pop-up) and lists
+// PURCHASING — same system as Yappari: Product List, Suppliers, Purchases,
+// Expenses, Vouchering (pay suppliers) and Replenishment (pay Gino back).
 // ============================================================================
-const LEDGER = {
-  purchase: { path: "purchases", when: "purchased_at", title: "Purchase", lineName: "item_name" },
-  expense: { path: "expenses", when: "spent_at", title: "Expense", lineName: "particulars" },
+async function loadPurchasing(force = false) {
+  if (!S.popts || force) S.popts = await api("/purchasing/options");
+  if (!S.suppliers || force) S.suppliers = await api("/suppliers");
+  S.uomMap = Object.fromEntries(S.popts.uoms.map(u => [u.code, u]));
+}
+const matNo = id => "MAT-" + String(id).padStart(6, "0");
+const materials = () => S.items.filter(i => MAT_CATS.includes(i.category));
+const uomConv = (from, to) => {           // how many `to` in one `from`, when fixed (g↔kg, mL↔L); else null
+  if (from === to) return 1;
+  const a = S.uomMap[from], b = S.uomMap[to];
+  return a && b && a.kind === "measure" && b.kind === "measure" && a.base_code === b.base_code ? a.factor / b.factor : null;
 };
-// Stock In can only use items from the Materials list — a dropdown, not free typing.
-function materialSelect(attr, selected = "") {
-  const groups = [["Raw Material", activeItems("Raw Material")], ["Packaging", activeItems("Packaging")]].filter(g => g[1].length);
-  const labels = groups.flatMap(g => g[1].map(i => itemLabel(i.name, i.variant)));
-  const legacy = selected && !labels.some(l => l.toLowerCase() === selected.toLowerCase());
-  return `<select ${attr} class="mat-select">
-    <option value="">${labels.length ? "Select a material" : "No materials yet — add them in Materials"}</option>
-    ${legacy ? `<option value="${esc(selected)}" selected>${esc(selected)} (not in Materials)</option>` : ""}
-    ${groups.map(([g, list]) => `<optgroup label="${g}">${list.map(i => { const l = itemLabel(i.name, i.variant);
-      return `<option value="${esc(l)}" ${l.toLowerCase() === (selected || "").toLowerCase() ? "selected" : ""}>${esc(l)}</option>`; }).join("")}</optgroup>`).join("")}
-  </select>`;
+const money2 = n => "₱" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const costNum = n => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 4 : 2 });
+function recStatus(r) {
+  if (r.status === "void") return `<span class="badge b-gray">Void</span>`;
+  if (r.status === "paid") return `<span class="badge b-green">Paid</span>`;
+  if (r.payment === "gino" || r.payment === "credit_card") return `<span class="badge b-amber">${r.payment === "gino" ? "Gino" : "Credit Card"} · to replenish</span>`;
+  return `<span class="badge b-red">Unpaid</span>`;
 }
-function purchaseItemOptions() {
-  return [...activeItems("Raw Material"), ...activeItems("Packaging")].map(i => itemLabel(i.name, i.variant));
+const payLabel = r => r.status === "paid" && r.voucher_no ? (r.payment === "unpaid" ? "Paid by voucher" : "Replenished") + " · " + r.voucher_no
+  : (S.popts && (S.popts.record_payments[r.payment] || S.popts.old_payments[r.payment])) || r.payment;
+function pfFilter(key, defaults) { if (!S[key]) S[key] = { q: "", from: addDays(manilaToday(), -29), to: manilaToday(), status: "", supplier: "", ...defaults }; return S[key]; }
+function pfToolbar(key, extra = "") {
+  const f = S[key];
+  return `<div class="pf-toolbar">
+    <input class="pf-search" placeholder="Search" value="${esc(f.q)}" oninput="S['${key}'].q=this.value; clearTimeout(S._pfq); S._pfq=setTimeout(refresh, 350)">
+    ${f.from !== undefined ? `<span class="pf-range"><input type="date" value="${f.from}" onchange="S['${key}'].from=this.value;refresh()"><span>→</span><input type="date" value="${f.to}" onchange="S['${key}'].to=this.value;refresh()"></span>` : ""}
+    ${extra}</div>`;
 }
-function ledgerForm(kind) {
-  const isP = kind === "purchase";
-  return `<form id="lf_${kind}" class="boxy" onsubmit="submitLedger(event, '${kind}')">
-    <label class="field"><span>Date & time</span><input type="datetime-local" name="when" value="${localInputNow()}"></label>
-    <div class="lines">
-      <div class="line-head">${isP ? "Item · Qty · Amount (₱)" : "Particulars · Amount (₱)"}</div>
-      <div id="rows_${kind}"></div>
-      <button type="button" class="add-link" onclick="addLedgerRow('${kind}')">+ add another ${isP ? "item" : "line"}</button>
-    </div>
-    <div class="total-box"><span>Total</span><span id="total_${kind}">₱0</span></div>
-    <div class="field"><span>Payment method</span>${payChips("pay_" + kind)}</div>
-    <div class="field"><span>${isP ? "Receipt photos" : "Proof of payment"} (optional)</span><div>${filePicker(kind, true)}</div></div>
-    <label class="field"><span>Notes (optional)</span><input name="notes"></label>
-    <div class="form-error" id="err_${kind}"></div>
-    <button class="btn block big" id="save_${kind}">Save ${isP ? "purchase" : "expense"}</button>
-  </form>`;
-}
-function addLedgerRow(kind) {
-  const row = document.createElement("div");
-  row.className = "line" + (kind === "expense" ? " exp" : "");
-  row.innerHTML = kind === "purchase"
-    ? `${materialSelect('name="name"')}
-       <input name="qty" type="number" inputmode="decimal" step="any" min="0" placeholder="Qty" value="1">
-       <input name="amount" type="number" inputmode="decimal" step="any" min="0" placeholder="₱ Amount" oninput="ledgerTotal('purchase')">
-       <button type="button" class="rm" onclick="this.parentElement.remove();ledgerTotal('purchase')">×</button>`
-    : `<input name="name" placeholder="e.g. Meralco bill" autocomplete="off">
-       <input name="amount" type="number" inputmode="decimal" step="any" min="0" placeholder="₱ Amount" oninput="ledgerTotal('expense')">
-       <button type="button" class="rm" onclick="this.parentElement.remove();ledgerTotal('expense')">×</button>`;
-  $("#rows_" + kind).appendChild(row);
-}
-function ledgerTotal(kind) {
-  const t = $$(`#rows_${kind} [name=amount]`).reduce((s, i) => s + Number(i.value || 0), 0);
-  $("#total_" + kind).textContent = money(t);
-}
-function initLedgerForm(kind) { addLedgerRow(kind); addLedgerRow(kind); }
-async function submitLedger(e, kind) {
-  e.preventDefault();
-  const f = e.target, isP = kind === "purchase", btn = $("#save_" + kind);
-  $("#err_" + kind).textContent = "";
-  try {
-    const lines = $$(`#rows_${kind} .line`).map(r => {
-      const name = $("[name=name]", r).value.trim(), amount = $("[name=amount]", r).value;
-      if (!name && !amount) return null;
-      need(name, isP ? "Pick the material for every line that has an amount." : "Every line with an amount needs a name.");
-      need(amount !== "", `Enter the amount for “${name}”.`);
-      if (!isP) return { particulars: name, amount: Number(amount) };
-      need(name, "Pick the material for every line that has an amount.");
-      const match = S.items.find(i => ["Raw Material", "Packaging"].includes(i.category) && itemLabel(i.name, i.variant).toLowerCase() === name.toLowerCase());
-      need(match, `“${name}” isn't in your Materials list. Add it under Materials first.`);
-      return { item_id: match ? match.id : null, item_name: name, qty: Number($("[name=qty]", r).value || 1), amount: Number(amount) };
-    }).filter(Boolean);
-    need(lines.length, isP ? "Add at least one item." : "Add at least one line.");
-    btn.disabled = true; btn.textContent = "Saving…";
-    const body = { payment_method: f.querySelector(`[name=pay_${kind}]:checked`).value, notes: f.notes.value, lines, attachments: pickers[kind].map(({ preview, ...a }) => a) };
-    body[LEDGER[kind].when] = fromManilaInput(f.when.value);
-    const saved = await api("/" + LEDGER[kind].path, { method: "POST", body });
-    toast(`${LEDGER[kind].title} saved — ${money(saved.total)}`);
-    if ($("#modal").open) closeModal();
-    refresh();
-  } catch (err) { $("#err_" + kind).textContent = err.message; }
-  finally { if (btn) { btn.disabled = false; btn.textContent = `Save ${isP ? "purchase" : "expense"}`; } }
-}
+const pfSelect = (key, field, opts, label) => `<select onchange="S['${key}'].${field}=this.value;refresh()">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(S[key][field]) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+const supplierOpts = (all = "All suppliers") => [["", all], ...(S.suppliers || []).map(s => [String(s.id), s.name])];
 
-// Phone screens: form on top, recent entries below
-async function viewBuy() { await ledgerScreen("purchase"); }
-async function viewExpense() { await ledgerScreen("expense"); }
-async function ledgerScreen(kind) {
-  const L = LEDGER[kind];
-  const data = await api(`/${L.path}?date_from=${addDays(manilaToday(), -13)}&date_to=${manilaToday()}`);
-  S["ledger_" + kind] = data.entries;
+// ---- Product List ---------------------------------------------------------------
+async function viewProductList() {
+  await Promise.all([loadItems(), loadPurchasing()]);
+  const f = pfFilter("matF", { status: "active", cat: "" });
+  const q = f.q.trim().toLowerCase();
+  const list = materials().filter(i => (f.status === "all" || i.active) && (!f.cat || i.category === f.cat) &&
+    (!q || (i.name + " " + i.category + " " + matNo(i.id)).toLowerCase().includes(q)));
   $("#view").innerHTML = `
-    <div class="section-title"><h2 class="serif">${kind === "purchase" ? "Stock In" : "Expense"}</h2></div>
-    <div class="card">${ledgerForm(kind)}</div>
-    <div class="card"><h3>Last 14 days · ${money(data.total)}</h3>
-      ${data.entries.map(x => `<div class="list-item" onclick="editLedgerModal('${kind}', ${x.id})">
-        <div>${x.lines.map(l => esc(l[L.lineName])).join(", ")}<br><span class="small muted">${fmtDateTime(x[L.when])} · ${esc(x.payment_method)}${x.attachments.length ? ` · 📎${x.attachments.length}` : ""}</span></div>
-        <div class="r"><b>${money(x.total)}</b></div></div>`).join("") || `<div class="empty">Nothing yet.</div>`}
-    </div>`;
-  initLedgerForm(kind);
+    <div class="section-title"><h2 class="serif">Product List</h2><button class="btn" onclick="materialForm()">+ New Product</button></div>
+    <div class="pf-toolbar">
+      <input class="pf-search" placeholder="Search" value="${esc(f.q)}" oninput="S.matF.q=this.value; clearTimeout(S._pfq); S._pfq=setTimeout(refresh, 300)">
+      ${pfSelect("matF", "cat", [["", "All categories"], ...MAT_CATS.map(c => [c, c])])}
+      ${pfSelect("matF", "status", [["active", "Active"], ["all", "All statuses"]])}
+      <span class="small muted">${list.length} product${list.length === 1 ? "" : "s"}</span></div>
+    <div class="card"><div class="table-wrap"><table class="pf-table">
+      <thead><tr><th></th><th>Product ID</th><th>Product</th><th>Category</th><th class="num">Cost Price</th><th>Base UOM</th><th>Allowed Purchase UOMs</th><th>Allowed Bulk UOMs</th></tr></thead>
+      <tbody>${list.map(i => `<tr class="clickable" onclick="openMaterial(${i.id})" style="${i.active ? "" : "opacity:.5"}">
+          <td style="width:52px">${thumb(i)}</td><td class="muted">${matNo(i.id)}</td><td><b>${esc(i.name)}</b>${i.active ? "" : ` <span class="badge b-gray">inactive</span>`}</td>
+          <td>${esc(i.category)}</td><td class="num">${i.latest_price != null ? costNum(i.latest_price) + ` <span class="muted small">/ ${esc(i.base_uom)}</span>` : `<span class="muted">—</span>`}</td>
+          <td>${esc(i.base_uom || "—")}</td><td>${esc((i.purchase_uoms || []).join(", ") || "—")}</td><td>${esc((i.bulk_uoms || []).join(", ") || "—")}</td></tr>`).join("")
+        || `<tr><td colspan="8" class="empty">${materials().length ? "No products match." : "No products yet — tap “+ New Product”."}</td></tr>`}</tbody>
+    </table></div></div>`;
 }
-function editLedgerModal(kind, id) {
-  const L = LEDGER[kind], isP = kind === "purchase";
-  const x = (S["ledger_" + kind] || []).find(e => e.id === Number(id)); if (!x) return;
-  const liab = ["Gino", "Credit Card"].includes(x.payment_method);
-  openModal(`${L.title} · ${money(x.total)}`, `
-    <p class="muted" style="margin-top:0">${fmtDateTime(x[L.when])} · paid by <b>${esc(x.payment_method)}</b>
-      ${liab ? (x.settled_at ? ` <span class="badge b-green">settled</span>` : ` <span class="badge b-red">unpaid</span>`) : ""}</p>
-    <table><tbody>${x.lines.map(l => `<tr><td>${esc(l[L.lineName])}${isP ? ` <span class="muted">× ${qty(l.qty)}</span>` : ""}</td><td class="num">${money(l.amount)}</td></tr>`).join("")}
-      <tr><td><b>Total</b></td><td class="num"><b>${money(x.total)}</b></td></tr></tbody></table>
-    ${x.notes ? `<p class="muted">📝 ${esc(x.notes)}</p>` : ""}
-    <div class="proof-grid" style="margin-top:12px">${x.attachments.length ? x.attachments.map(a => `<div class="thumb"><a href="${fileUrl(a.id)}" target="_blank">${a.mime === "application/pdf" ? "PDF" : `<img src="${fileUrl(a.id)}" loading="lazy">`}</a></div>`).join("") : `<span class="small muted">No proof attached.</span>`}</div>`,
-    pencilBtn(`ledgerEditForm('${kind}', ${x.id})`));
+async function openMaterial(id) {
+  const i = S.items.find(x => x.id === id); if (!i) return;
+  const hist = await api(`/materials/${id}/cost-history`);
+  openModal(`${matNo(id)} · ${i.name}`, `
+    <div class="pv-head">${imgUrl(i) ? `<img class="photo-lg" src="${imgUrl(i)}" alt="">` : ""}
+      <div class="pv-grid">
+        <div><span>Category</span><b>${esc(i.category)}</b></div><div><span>Status</span><b>${i.active ? "Active" : "Inactive"}</b></div>
+        <div><span>Base UOM</span><b>${esc(i.base_uom)}</b></div>
+        <div><span>Cost Price</span><b>${i.latest_price != null ? costNum(i.latest_price) + " / " + esc(i.base_uom) : "—"}</b>${i.latest_purchase_no ? `<small class="muted">from ${esc(i.latest_purchase_no)} · ${fmtDate(manilaParts(new Date(i.latest_price_at)).date)}</small>` : ""}</div>
+        <div><span>Allowed Purchase UOMs</span><b>${esc((i.purchase_uoms || []).join(", ") || "—")}</b></div>
+        <div><span>Allowed Bulk UOMs</span><b>${esc((i.bulk_uoms || []).join(", ") || "—")}</b></div>
+      </div></div>
+    <h4 class="pv-sub">Cost history</h4>
+    <div class="table-wrap"><table class="pf-table"><thead><tr><th>Date</th><th>Purchase</th><th>Supplier</th><th class="num">Qty</th><th class="num">Unit cost</th><th class="num">Total</th><th class="num">Cost / ${esc(i.base_uom)}</th></tr></thead>
+      <tbody>${hist.map(h => `<tr class="clickable" onclick="openPurchase(${h.purchase_id})"><td>${fmtDate(manilaParts(new Date(h.purchased_at)).date)}</td><td>${esc(h.purchase_no)}</td><td>${esc(h.supplier || "—")}</td>
+        <td class="num">${qty(h.qty)} ${esc(h.purchase_uom)}</td><td class="num">${costNum(h.unit_cost)}</td><td class="num">${costNum(h.amount)}</td><td class="num">${h.cost_per_base != null ? costNum(h.cost_per_base) : "—"}</td></tr>`).join("")
+        || `<tr><td colspan="7" class="empty">No purchases yet.</td></tr>`}</tbody></table></div>`,
+    pencilBtn(`materialForm(${id})`));
 }
-function ledgerEditForm(kind, id) {
-  const L = LEDGER[kind], isP = kind === "purchase";
-  const x = (S["ledger_" + kind] || []).find(e => e.id === Number(id)); if (!x) return;
-  S.editLedger = { kind, x };
-  openModal(`Edit ${L.title.toLowerCase()}`, `
-    <form id="ledgerEdit" onsubmit="saveLedgerEdit(event)">
-      <label class="field"><span>Date & time</span><input name="when" type="datetime-local" value="${toManilaInput(x[L.when])}"></label>
-      <div class="lines edit-lines ${isP ? "" : "exp"}"><div class="line-head">${isP ? "Item · Qty · Amount (₱)" : "Particulars · Amount (₱)"}</div>
-        <div id="elines">${x.lines.map(l => ledgerEditLine(kind, l)).join("")}</div>
-        <button type="button" class="link" onclick="$('#elines').insertAdjacentHTML('beforeend', ledgerEditLine('${kind}', {}))">+ add another ${isP ? "item" : "line"}</button></div>
-      <div class="field"><span>Payment method</span>${payChips("editpay", x.payment_method)}</div>
-      <label class="field"><span>Notes</span><input name="notes" value="${esc(x.notes)}"></label>
-      <div class="field"><span>Proof</span><div class="proof-grid" id="eproof">${proofThumbs(x)}
-        <label class="upload" title="Add photo / file">＋<input type="file" accept="image/*,application/pdf" multiple hidden onchange="uploadMore('${kind}', ${x.id}, this)"></label></div></div>
-      <div class="form-error" id="editError"></div>
-      <div class="row edit-actions">
-        <button type="button" class="icon-btn danger" title="Remove this ${L.title.toLowerCase()}" onclick="deleteLedger('${kind}', ${x.id})">${ICON_TRASH}</button>
-        <span style="flex:1"></span><button type="button" class="btn ghost" onclick="editLedgerModal('${kind}', ${x.id})">Cancel</button><button class="btn">Save</button></div>
+function uomChecks(name, kinds, selected) {
+  return `<div class="uom-checks">${S.popts.uoms.filter(u => kinds.includes(u.kind)).map(u =>
+    `<label><input type="checkbox" name="${name}" value="${esc(u.code)}" ${selected.includes(u.code) ? "checked" : ""}><span>${esc(u.code)}</span></label>`).join("")}</div>`;
+}
+function materialForm(id = null) {
+  const i = id ? S.items.find(x => x.id === id) : null;
+  S.pendingPhoto = null; EDIT = null;
+  openModal(i ? `Edit ${i.name}` : "New Product", `
+    <form id="matForm" onsubmit="saveMaterial(event, ${id || "null"})" autocomplete="off">
+      ${photoEditor(i)}
+      <div class="grid2">
+        <label class="field"><span>Product name *</span><input name="name" value="${esc(i ? i.name : "")}" required placeholder="e.g. Bearbrand Milk Powder"></label>
+        <label class="field"><span>Category *</span><select name="category">${MAT_CATS.map(c => `<option ${i && i.category === c ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+        <label class="field"><span>Base UOM * <small class="muted">— cost, recipes and counts use this</small></span><select name="base_uom">
+          ${S.popts.uoms.filter(u => u.kind !== "bulk").map(u => `<option value="${esc(u.code)}" ${(i ? i.base_uom : "g") === u.code ? "selected" : ""}>${esc(u.code)} · ${esc(u.name)}</option>`).join("")}</select></label>
+        <label class="field"><span>Status</span><select name="active"><option value="1">Active</option><option value="0" ${i && !i.active ? "selected" : ""}>Inactive</option></select></label>
+      </div>
+      <div class="field"><span>Allowed Purchase UOMs *</span>${uomChecks("pu", ["measure", "count"], i ? i.purchase_uoms || [] : [])}</div>
+      <div class="field"><span>Allowed Bulk UOMs</span>${uomChecks("bu", ["bulk"], i ? i.bulk_uoms || [] : [])}</div>
+      <div class="form-error" id="matErr"></div>
+      <div class="row edit-actions"><span style="flex:1"></span><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn">Save</button></div>
     </form>`);
 }
-function proofThumbs(x) {
-  return x.attachments.map(a => `<div class="thumb"><a href="${fileUrl(a.id)}" target="_blank">${a.mime === "application/pdf" ? "PDF" : `<img src="${fileUrl(a.id)}" loading="lazy">`}</a>
-    <button type="button" class="x" title="Remove this photo" onclick="removeProof(${a.id})">×</button></div>`).join("");
-}
-function ledgerEditLine(kind, l) {
-  const isP = kind === "purchase";
-  return `<div class="eline" data-line="${l.id || ""}">
-    ${isP ? materialSelect('data-k="item_name"', l.item_name || "") : `<input data-k="particulars" value="${esc(l.particulars ?? "")}" placeholder="Particulars">`}
-    ${isP ? `<input data-k="qty" type="number" step="any" min="0" inputmode="decimal" value="${l.qty ?? 1}">` : ""}
-    <input data-k="amount" type="number" step="any" min="0" inputmode="decimal" value="${l.amount ?? ""}" placeholder="₱">
-    <button type="button" class="rm" title="Remove line" onclick="const r=this.parentElement; if (r.dataset.line) r.classList.toggle('removed'); else r.remove();">×</button></div>`;
-}
-async function saveLedgerEdit(e) {
-  e.preventDefault(); const f = e.target, { kind, x } = S.editLedger, L = LEDGER[kind], isP = kind === "purchase";
-  const base = `/${L.path}/${x.id}`, err = $("#editError"); err.textContent = "";
+async function saveMaterial(e, id) {
+  e.preventDefault(); const f = e.target, err = $("#matErr"); err.textContent = "";
+  const body = { name: f.name.value, category: f.category.value, base_uom: f.base_uom.value, active: f.active.value === "1",
+    purchase_uoms: $$("[name=pu]:checked", f).map(x => x.value), bulk_uoms: $$("[name=bu]:checked", f).map(x => x.value) };
   try {
-    const header = {};
-    const when = fromManilaInput(f.when.value); if (toManilaInput(when) !== toManilaInput(x[L.when])) header[L.when] = when;
-    const pay = f.querySelector("[name=editpay]:checked").value; if (pay !== x.payment_method) header.payment_method = pay;
-    if (f.notes.value !== (x.notes || "")) header.notes = f.notes.value;
-    const rows = $$("#elines .eline").map(r => {
-      const o = { id: Number(r.dataset.line) || null, removed: r.classList.contains("removed") };
-      $$("[data-k]", r).forEach(i => o[i.dataset.k] = i.dataset.k === L.lineName ? i.value.trim() : Number(i.value || 0));
-      return o;
-    });
-    const keep = rows.filter(r => !r.removed && (r.id || r[L.lineName]));
-    need(keep.length, "An entry needs at least one line — use the trash icon to remove the whole entry instead.");
-    keep.forEach(r => need(r[L.lineName], "Every line needs a name."));
-    if (Object.keys(header).length) await api(base, { method: "PATCH", body: header });
-    for (const r of keep.filter(r => !r.id)) {
-      const match = isP ? S.items.find(i => itemLabel(i.name, i.variant).toLowerCase() === r.item_name.toLowerCase()) : null;
-      await api(`${base}/lines`, { method: "POST", body: { ...r, item_id: match ? match.id : null } });
-    }
-    for (const r of keep.filter(r => r.id)) {
-      const old = x.lines.find(l => l.id === r.id), ch = {};
-      for (const k of isP ? ["item_name", "qty", "amount"] : ["particulars", "amount"]) if (String(r[k]) !== String(old[k])) ch[k] = r[k];
-      if (Object.keys(ch).length) await api(`${base}/lines/${r.id}`, { method: "PATCH", body: ch });
-    }
-    for (const r of rows.filter(r => r.removed && r.id)) await api(`${base}/lines/${r.id}`, { method: "DELETE" });
-    closeModal(); toast("Saved"); refresh();
-  } catch (e2) { err.textContent = e2.message; }
-}
-async function removeProof(attId) {
-  if (!confirm("Remove this proof photo/file?")) return;
-  try {
-    await api(`/attachments/${attId}`, { method: "DELETE" });
-    const { x } = S.editLedger; x.attachments = x.attachments.filter(a => a.id !== attId);
-    $$("#eproof .thumb").forEach(t => t.remove()); $("#eproof").insertAdjacentHTML("afterbegin", proofThumbs(x));
-    toast("Photo removed"); refresh();
-  } catch (err) { toast(err.message, true); }
-}
-async function uploadMore(kind, id, input) {
-  try {
-    const files = [];
-    for (const f of input.files) { const { preview, ...a } = await prepareFile(f); files.push(a); }
-    const fresh = await api(`/${LEDGER[kind].path}/${id}/attachments`, { method: "POST", body: files });
-    toast("Proof attached");
-    if (S.editLedger && S.editLedger.x.id === id && $("#eproof")) {
-      S.editLedger.x.attachments = fresh.attachments; $$("#eproof .thumb").forEach(t => t.remove()); $("#eproof").insertAdjacentHTML("afterbegin", proofThumbs(S.editLedger.x));
-    } else closeModal();
-    refresh();
-  } catch (err) { toast(err.message, true); }
-}
-async function deleteLedger(kind, id) {
-  if (!confirm(`Remove this ${LEDGER[kind].title.toLowerCase()} and its proof photos for good?`)) return;
-  try { await api(`/${LEDGER[kind].path}/${id}`, { method: "DELETE" }); closeModal(); toast("Removed"); refresh(); }
-  catch (err) { toast(err.message, true); }
+    const r = id ? await api(`/materials/${id}`, { method: "PUT", body }) : await api("/materials", { method: "POST", body });
+    const mid = id || r.id;
+    if (S.pendingPhoto) { await api(`/items/${mid}/image`, { method: "PUT", body: { mime: "image/jpeg", data_b64: S.pendingPhoto } }); S.pendingPhoto = null; }
+    await loadItems(); closeModal(); toast(id ? "Product saved" : "Product added"); refresh();
+  } catch (ex) { err.textContent = ex.message; }
 }
 
-// Web tables — header row per entry, then its lines; every cell editable
-async function viewPurchases() { await ledgerTable("purchase"); }
-async function viewExpenses() { await ledgerTable("expense"); }
-async function ledgerTable(kind) {
-  const L = LEDGER[kind], isP = kind === "purchase", rk = kind + "Range";
-  const hdr = dateRangeFilter(rk, 30);
-  const data = await api(`/${L.path}?${rangeQuery(rk)}`);
-  S["ledger_" + kind] = data.entries;
-  const cols = isP ? 5 : 4;
-  const body = data.entries.map(x => {
-    const u = `/${L.path}/${x.id}`;
-    const head = `<tr class="group" data-row="${x.id}">
-      ${editable("td", `<b>${fmtDateTime(x[L.when])}</b>`, { url: u, field: L.when, value: x[L.when], type: "datetime" })}
-      <td colspan="${isP ? 2 : 1}">${editable("span", esc(x.payment_method), { url: u, field: "payment_method", value: x.payment_method, type: "select", options: PAYMENTS })}
-        ${["Gino", "Credit Card"].includes(x.payment_method) ? (x.settled_at ? `<span class="badge b-green">settled</span>` : `<a href="#liabilities" class="badge b-red" style="text-decoration:none">unpaid</a>`) : ""}
-        · ${editable("span", x.notes ? esc(x.notes) : `<span class="muted">add note</span>`, { url: u, field: "notes", value: x.notes })}</td>
-      <td class="num"><b>${money(x.total)}</b></td>
-      <td style="white-space:nowrap">${attachmentLinks(x.attachments) || `<span class="small muted">no proof</span>`}</td></tr>`;
-    const lines = x.lines.map(l => {
-      const lu = `${u}/lines/${l.id}`;
-      return `<tr data-row="${x.id}"><td></td>
-        ${editable("td", esc(l[L.lineName]), { url: lu, field: L.lineName, value: l[L.lineName] })}
-        ${isP ? editable("td", qty(l.qty), { url: lu, field: "qty", value: l.qty, type: "qty" }, "num") : ""}
-        ${editable("td", money(l.amount), { url: lu, field: "amount", value: l.amount, type: "money" }, "num")}
-        <td></td></tr>`;
-    }).join("");
-    return head + lines;
-  }).join("");
+// ---- Suppliers ----------------------------------------------------------------------
+async function viewSuppliers() {
+  await loadPurchasing(true);
+  const f = pfFilter("supF", { status: "active" }); delete f.from;
+  const q = f.q.trim().toLowerCase();
+  const list = S.suppliers.filter(s => (f.status === "all" || s.active) && (!q || (s.name + " " + s.address + " " + s.tin + " " + s.supplier_no).toLowerCase().includes(q)));
   $("#view").innerHTML = `
-    <div class="section-title"><h2 class="serif">${isP ? "Purchases" : "Expenses"}</h2>
-      <button class="btn" onclick="openLedgerForm('${kind}')">+ New ${isP ? "purchase" : "expense"}</button></div>
-    ${hdr}
-    
-    ${selCard("ledger_" + kind, rid => editLedgerModal(kind, rid), `<div class="table-wrap"><table>
-      <thead><tr><th>Date / time</th><th>${isP ? "Item" : "Particulars"}</th>${isP ? `<th class="num">Qty</th>` : ""}<th class="num">Amount</th><th>Proof</th></tr></thead>
-      <tbody>${body || `<tr><td colspan="${cols}" class="empty">Nothing in this range.</td></tr>`}</tbody>
-      ${data.entries.length ? `<tfoot><tr><td colspan="${isP ? 3 : 2}">Total</td><td class="num">${money(data.total)}</td><td></td></tr></tfoot>` : ""}
-    </table></div>`)}`;
+    <div class="section-title"><h2 class="serif">Suppliers</h2><button class="btn" onclick="supplierForm()">+ New Supplier</button></div>
+    <div class="pf-toolbar"><input class="pf-search" placeholder="Search" value="${esc(f.q)}" oninput="S.supF.q=this.value; clearTimeout(S._pfq); S._pfq=setTimeout(refresh, 300)">
+      ${pfSelect("supF", "status", [["active", "Active"], ["all", "All statuses"]])}</div>
+    <div class="card"><div class="table-wrap"><table class="pf-table">
+      <thead><tr><th>Supplier No.</th><th>Supplier Name</th><th>Address</th><th>TIN</th><th>Receipt Type</th><th>Terms</th><th class="num">Unpaid Balance</th><th class="num">Total purchases</th></tr></thead>
+      <tbody>${list.map(s => `<tr class="clickable" onclick="supplierForm(${s.id})" style="${s.active ? "" : "opacity:.5"}"><td class="muted">${s.supplier_no}</td><td><b>${esc(s.name)}</b></td>
+        <td>${esc(s.address || "—")}</td><td>${esc(s.tin || "—")}</td><td>${esc(s.receipt_type || "—")}</td><td>${esc(s.terms || "—")}</td>
+        <td class="num">${s.unpaid_balance ? `<b>${costNum(s.unpaid_balance)}</b>` : `<span class="muted">0.00</span>`}</td><td class="num">${costNum(s.total_purchases)}</td></tr>`).join("")
+        || `<tr><td colspan="8" class="empty">No suppliers yet — tap “+ New Supplier”.</td></tr>`}</tbody></table></div></div>`;
 }
-function openLedgerForm(kind) {
-  openModal(`New ${LEDGER[kind].title.toLowerCase()}`, ledgerForm(kind));
-  initLedgerForm(kind);
+function supplierForm(id = null, after = null) {
+  const s = id ? S.suppliers.find(x => x.id === id) : null;
+  S.supAfter = after;
+  const fld = (n, l, ph = "") => `<label class="field"><span>${l}</span><input name="${n}" value="${esc(s ? s[n] || "" : "")}" placeholder="${ph}"></label>`;
+  openModal(s ? `${s.supplier_no} · ${s.name}` : "New Supplier", `
+    <form id="supForm" onsubmit="saveSupplier(event, ${id || "null"})" autocomplete="off">
+      <div class="grid2">${fld("name", "Supplier name *")}${fld("tin", "TIN")}${fld("contact_person", "Contact person")}${fld("contact_number", "Contact number")}
+        ${fld("email", "Email")}${fld("terms", "Terms", "COD, 15 days, 30 days…")}
+        <label class="field"><span>Receipt type</span><select name="receipt_type"><option value=""></option>${S.popts.receipt_types.map(t => `<option ${s && s.receipt_type === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+        <label class="field"><span>Status</span><select name="active"><option value="1">Active</option><option value="0" ${s && !s.active ? "selected" : ""}>Inactive</option></select></label></div>
+      ${fld("address", "Address")}
+      <div class="form-error" id="supErr"></div>
+      <div class="row edit-actions"><span style="flex:1"></span><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn">Save</button></div>
+    </form>`);
+}
+async function saveSupplier(e, id) {
+  e.preventDefault(); const f = e.target, err = $("#supErr"); err.textContent = "";
+  const body = Object.fromEntries(["name", "tin", "contact_person", "contact_number", "email", "terms", "receipt_type", "address"].map(k => [k, f[k].value]));
+  body.active = f.active.value === "1";
+  try {
+    const r = id ? await api(`/suppliers/${id}`, { method: "PUT", body }) : await api("/suppliers", { method: "POST", body });
+    await loadPurchasing(true); toast(id ? "Supplier saved" : "Supplier added");
+    const after = S.supAfter; S.supAfter = null;
+    if (after) after(id || r.id); else { closeModal(); refresh(); }
+  } catch (ex) { err.textContent = ex.message; }
+}
+
+// ---- Purchases & Expenses: lists ----------------------------------------------------
+async function viewPurchases() { await recordList("purchase"); }
+async function viewExpenses() { await recordList("expense"); }
+async function recordList(kind) {
+  await Promise.all([loadItems(), loadPurchasing()]);
+  const isP = kind === "purchase", key = isP ? "purF" : "expF", f = pfFilter(key, { cat: "" });
+  const qs = new URLSearchParams({ date_from: f.from, date_to: f.to, status: f.status, supplier_id: f.supplier || 0, q: f.q, ...(isP ? {} : { category: f.cat }) });
+  const data = await api(`/${isP ? "purchases" : "expenses"}?${qs}`);
+  S["rec_" + kind] = data.entries;
+  $("#view").innerHTML = `
+    <div class="section-title"><h2 class="serif">${isP ? "Purchases" : "Expenses"}</h2><button class="btn" onclick="recordForm('${kind}')">+ New ${isP ? "Purchase" : "Expense"}</button></div>
+    ${pfToolbar(key, pfSelect(key, "status", [["", "All statuses"], ["unpaid", "Unpaid"], ["paid", "Paid"], ["void", "Void"]]) + pfSelect(key, "supplier", supplierOpts())
+      + (isP ? "" : pfSelect(key, "cat", [["", "All categories"], ...S.popts.expense_categories.map(c => [c, c])])))}
+    <div class="card"><div class="table-wrap"><table class="pf-table">
+      <thead><tr><th>Date</th><th>${isP ? "Purchase" : "Expense"} ID</th><th>Supplier</th><th>${isP ? "Invoice / Receipt No." : "Receipt No."}</th><th>${isP ? "Items" : "Categories"}</th><th class="num">Amount</th><th>Status</th></tr></thead>
+      <tbody>${data.entries.map(r => `<tr class="clickable ${r.status === "void" ? "void-row" : ""}" onclick="${isP ? "openPurchase" : "openExpense"}(${r.id})">
+          <td>${fmtDate(r.date)}</td><td>${esc(r[isP ? "purchase_no" : "expense_no"])}</td><td>${esc(r.supplier_name || "—")}</td><td>${esc(r.receipt_number || "—")}</td>
+          <td>${isP ? `${r.item_count}` : esc(r.categories || (r.items.length ? "Items" : "—"))}</td><td class="num">${costNum(r.total)}</td>
+          <td>${recStatus(r)}${r.voucher_no ? ` <a href="#" class="small" onclick="event.stopPropagation(); openVoucher(${r.voucher_id})">${esc(r.voucher_no)}</a>` : ""}</td></tr>`).join("")
+        || `<tr><td colspan="7" class="empty">Nothing in this range.</td></tr>`}</tbody>
+      ${data.entries.length ? `<tfoot><tr><td colspan="5">Total (void excluded)</td><td class="num">${costNum(data.total)}</td><td></td></tr></tfoot>` : ""}
+    </table></div></div>`;
+}
+
+// ---- Purchase / Expense: view ----------------------------------------------------------
+function recordHeaderHtml(r, kind) {
+  return `<div class="pv-grid wide">
+    <div><span>Date</span><b>${fmtDate(r.date)}</b></div><div><span>Supplier</span><b>${esc(r.supplier_name || "—")}</b></div>
+    <div><span>Receipt</span><b>${esc(r.receipt_type || "—")}${r.receipt_number ? " · " + esc(r.receipt_number) : ""}</b></div>
+    <div><span>Payment</span><b>${esc(payLabel(r))}</b></div><div><span>Status</span><b>${recStatus(r)}${r.voucher_no ? ` <a href="#" onclick="openVoucher(${r.voucher_id}); return false">${esc(r.voucher_no)}</a>` : ""}</b></div>
+    ${r.created_by ? `<div><span>Entered by</span><b>${esc(r.created_by)}</b></div>` : ""}</div>
+    ${r.status === "void" ? `<p class="void-note">VOID — ${esc(r.void_reason || "")}</p>` : ""}`;
+}
+function totalsHtml(r) {
+  return `<table class="pf-sum"><tbody>
+    ${r.vat_treatment === "inclusive" ? `<tr><td>Net of VAT</td><td class="num">${costNum(r.subtotal - r.vat)}</td></tr><tr><td>VAT (12%)</td><td class="num">${costNum(r.vat)}</td></tr>` : `<tr><td>Subtotal</td><td class="num">${costNum(r.subtotal)}</td></tr>`}
+    ${r.discount ? `<tr><td>Discount</td><td class="num">−${costNum(r.discount)}</td></tr>` : ""}
+    <tr class="tot"><td>Total</td><td class="num">${money2(r.total)}</td></tr></tbody></table>`;
+}
+function recordActions(r, kind) {
+  if (r.status === "void" || r.voucher_id) return "";
+  return `<div class="row edit-actions">
+    <button type="button" class="btn ghost danger" onclick="voidRecord('${kind}', ${r.id})">Void</button>
+    ${r.status === "unpaid" ? `<button type="button" class="btn ghost" onclick="changeRecordPayment('${kind}', ${r.id}, '${r.payment}')">Change payment</button>` : ""}
+    <span style="flex:1"></span><button type="button" class="btn" onclick="recordForm('${kind}', ${r.id})">✎ Edit</button></div>`;
+}
+async function openPurchase(id) {
+  await loadPurchasing();
+  const r = await api(`/purchases/${id}`); S.rec = r;
+  openModal(`${r.purchase_no} · Purchase`, `${recordHeaderHtml(r, "purchase")}
+    <div class="table-wrap"><table class="pf-table"><thead><tr><th>#</th><th>Product</th><th class="num">Qty</th><th class="num">Unit cost</th><th class="num">Total</th><th class="num">In base</th></tr></thead>
+      <tbody>${r.lines.map(l => `<tr><td class="muted">${l.line_no}</td><td>${esc(l.item_name)}</td><td class="num">${qty(l.qty)} ${esc(l.uom)}${l.contents ? ` <span class="muted small">(${qty(l.contents)} ${esc(l.base_uom)} each)</span>` : ""}</td>
+        <td class="num">${costNum(l.unit_cost)}</td><td class="num">${costNum(l.amount)}</td><td class="num muted">${qty(l.base_qty)} ${esc(l.base_uom)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="pf-bottom"><div>${r.notes ? `<p class="muted">📝 ${esc(r.notes)}</p>` : ""}<div class="proof-grid">${r.attachments.map(a => `<div class="thumb"><a href="${fileUrl(a.id)}" target="_blank">${a.mime === "application/pdf" ? "PDF" : `<img src="${fileUrl(a.id)}" loading="lazy">`}</a></div>`).join("")}</div></div>${totalsHtml(r)}</div>
+    ${recordActions(r, "purchase")}`, "", { wide: true });
+}
+async function openExpense(id) {
+  await loadPurchasing();
+  const r = await api(`/expenses/${id}`); S.rec = r;
+  openModal(`${r.expense_no} · Expense`, `${recordHeaderHtml(r, "expense")}
+    ${r.items.length ? `<h4 class="pv-sub">Items</h4><div class="table-wrap"><table class="pf-table"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Qty / bulk</th><th class="num">Unit cost</th><th class="num">Subtotal</th></tr></thead>
+      <tbody>${r.items.map(i => `<tr><td>${esc(i.item)}</td><td class="num">${qty(i.qty)} ${esc(i.uom)}</td><td class="num">${qty(i.qty_per_bulk)}</td><td class="num">${costNum(i.unit_cost)}</td><td class="num">${costNum(i.subtotal)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${r.lines.length ? `<h4 class="pv-sub">Service / general expense</h4><div class="table-wrap"><table class="pf-table"><thead><tr><th>Category</th><th>Remarks</th><th class="num">Amount</th></tr></thead>
+      <tbody>${r.lines.map(l => `<tr><td>${esc(l.category)}</td><td>${esc(l.remarks || "")}</td><td class="num">${costNum(l.amount)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div class="pf-bottom"><div>${r.notes ? `<p class="muted">📝 ${esc(r.notes)}</p>` : ""}<div class="proof-grid">${r.attachments.map(a => `<div class="thumb"><a href="${fileUrl(a.id)}" target="_blank">${a.mime === "application/pdf" ? "PDF" : `<img src="${fileUrl(a.id)}" loading="lazy">`}</a></div>`).join("")}</div></div>${totalsHtml(r)}</div>
+    ${recordActions(r, "expense")}`, "", { wide: true });
+}
+async function voidRecord(kind, id) {
+  const reason = prompt(`Void this ${kind}? It stays on record marked VOID and drops out of all totals and costs.\nReason:`, "");
+  if (reason === null) return;
+  try { await api(`/${kind === "purchase" ? "purchases" : "expenses"}/${id}/void`, { method: "POST", body: { reason } }); closeModal(); toast("Voided"); refresh(); }
+  catch (ex) { toast(ex.message, true); }
+}
+async function changeRecordPayment(kind, id, cur) {
+  const next = cur === "gino" ? "unpaid" : "gino";
+  if (!confirm(`Change payment to ${S.popts.record_payments[next]}? ${next === "gino" ? "It moves to Replenishment (Gino gets paid back)." : "It moves to Vouchering (pay the supplier)."}`)) return;
+  try { await api(`/${kind === "purchase" ? "purchases" : "expenses"}/${id}/payment`, { method: "POST", body: { payment: next } });
+    toast("Payment changed"); kind === "purchase" ? openPurchase(id) : openExpense(id); refresh(); }
+  catch (ex) { toast(ex.message, true); }
+}
+
+// ---- Purchase / Expense: form (web pop-up and phone screen) ------------------------------
+function blankPLine() { return { item_id: "", uom: "", qty: 1, unit_cost: "", contents: "" }; }
+async function recordForm(kind, id = null, phone = false) {
+  await Promise.all([loadItems(), loadPurchasing()]);
+  const isP = kind === "purchase";
+  let r = null;
+  if (id) r = await api(`/${isP ? "purchases" : "expenses"}/${id}`);
+  S.pf = { kind, id, phone, paid: r && r.status === "paid",
+    lines: isP ? (r ? r.lines.map(l => ({ item_id: l.item_id, uom: l.uom, qty: l.qty, unit_cost: l.unit_cost, contents: l.contents || "" })) : [blankPLine(), blankPLine()]) : [],
+    items: !isP ? (r ? r.items.map(i => ({ ...i })) : []) : [],
+    elines: !isP ? (r ? r.lines.map(l => ({ ...l })) : [{ category: "", remarks: "", amount: "" }]) : [] };
+  const html = `<form id="pfForm" class="pform ${phone ? "boxy" : ""}" onsubmit="saveRecord(event)" autocomplete="off">
+    <div class="pf-sec"><h4>${isP ? "Purchase" : "Expense"} information</h4>
+      <div class="pf-g3">
+        <label class="field"><span>${isP ? "Purchase" : "Expense"} ID</span><input value="${r ? esc(r[isP ? "purchase_no" : "expense_no"]) : "New"}" readonly></label>
+        <label class="field"><span>Date *</span><input type="date" name="date" value="${r ? r.date : manilaToday()}"></label>
+        <label class="field"><span>Payment *</span>${S.pf.paid ? `<input value="${esc(payLabel(r))}" readonly>` : `<select name="payment"><option value=""></option>${Object.entries(S.popts.record_payments).map(([k, l]) =>
+          `<option value="${k}" ${r && r.payment === k ? "selected" : ""}>${l}</option>`).join("")}</select>`}</label>
+        <label class="field"><span>Supplier *</span><select name="supplier_id" onchange="pfSupplierChanged(this)"><option value=""></option>
+          ${S.suppliers.filter(s => s.active || (r && r.supplier_id === s.id)).map(s => `<option value="${s.id}" ${r && r.supplier_id === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+          <option value="__new">+ New supplier</option></select></label>
+        <label class="field"><span>Receipt Number</span><input name="receipt_number" value="${esc(r ? r.receipt_number : "")}"></label>
+        <label class="field"><span>Receipt Type *</span><select name="receipt_type" onchange="pfTotals()"><option value=""></option>${S.popts.receipt_types.map(t => `<option ${r && r.receipt_type === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+      </div></div>
+    ${isP ? `<div class="pf-sec"><h4>Purchased items</h4><div id="pfLines"></div>
+        <button type="button" class="add-link" onclick="S.pf.lines.push(blankPLine()); pfDrawLines()">+ Add item</button></div>`
+    : `<div class="pf-sec"><h4>Items</h4><div id="pfItems"></div>
+        <button type="button" class="add-link" onclick="S.pf.items.push({ item: '', qty: 1, uom: '', qty_per_bulk: 1, unit_cost: '' }); pfDrawItems()">+ Add item</button></div>
+      <div class="pf-sec"><h4>Service / general expense</h4><div id="pfELines"></div>
+        <button type="button" class="add-link" onclick="S.pf.elines.push({ category: '', remarks: '', amount: '' }); pfDrawELines()">+ Add expense line</button></div>`}
+    <div class="pf-sec pf-bottom">
+      <div><div class="field"><span>Receipt / invoice attachment</span><div class="proof-grid">${r ? r.attachments.map(a => `<div class="thumb"><a href="${fileUrl(a.id)}" target="_blank">${a.mime === "application/pdf" ? "PDF" : `<img src="${fileUrl(a.id)}">`}</a></div>`).join("") : ""}</div>${filePicker("pf", phone)}</div>
+        <label class="field"><span>Remarks</span><textarea name="remarks" rows="2">${esc(r ? r.notes : "")}</textarea></label></div>
+      <div><label class="field"><span>Discount (₱)</span><input name="discount" type="number" step="any" min="0" inputmode="decimal" value="${r && r.discount ? r.discount : ""}" placeholder="0" oninput="pfTotals()"></label>
+        <div id="pfTotals"></div></div></div>
+    <div class="form-error" id="pfErr"></div>
+    <div class="row edit-actions"><span style="flex:1"></span>${phone ? "" : `<button type="button" class="btn ghost" onclick="closeModal()">Cancel</button>`}<button class="btn ${phone ? "block big" : ""}" id="pfSave">Save ${isP ? "purchase" : "expense"}</button></div>
+  </form>`;
+  if (phone) $("#pfHost").innerHTML = html;
+  else openModal(r ? `Edit ${r[isP ? "purchase_no" : "expense_no"]}` : `New ${isP ? "Purchase" : "Expense"}`, html, "", { wide: true });
+  if (isP) pfDrawLines(); else { pfDrawItems(); pfDrawELines(); }
+  pfTotals();
+}
+function pfSupplierChanged(sel) {
+  if (sel.value === "__new") {
+    sel.value = "";
+    const keep = { pf: S.pf, form: new FormData($("#pfForm")) };
+    supplierForm(null, async newId => {
+      S.pf = keep.pf; await recordForm(S.pf.kind, S.pf.id, S.pf.phone);
+      const f = $("#pfForm"); for (const [k, v] of keep.form.entries()) if (f[k] && f[k].type !== "file") f[k].value = v;
+      f.supplier_id.value = String(newId); pfSupplierChanged(f.supplier_id);
+    });
+    return;
+  }
+  const s = S.suppliers.find(x => String(x.id) === sel.value), f = $("#pfForm");
+  if (s && s.receipt_type && !f.receipt_type.value) { f.receipt_type.value = s.receipt_type; pfTotals(); }
+}
+function pfUomsFor(item) {
+  if (!item) return [];
+  return [...new Set([...(item.purchase_uoms || []), ...(item.bulk_uoms || [])])].concat((item.purchase_uoms || []).length || (item.bulk_uoms || []).length ? [] : [item.base_uom]);
+}
+function pfDrawLines() {
+  const mats = materials().filter(i => i.active);
+  $("#pfLines").innerHTML = `<div class="pl-head"><span>Product</span><span>Bought as</span><span>Qty</span><span>Contents</span><span>Unit cost</span><span class="num">Total</span><span></span></div>`
+    + S.pf.lines.map((l, k) => {
+      const item = S.items.find(i => i.id === Number(l.item_id)), uoms = pfUomsFor(item);
+      if (item && !uoms.includes(l.uom)) l.uom = uoms[0] || "";
+      const needC = item && l.uom && uomConv(l.uom, item.base_uom) === null;
+      if (needC && !l.contents && item.uom_contents && item.uom_contents[l.uom]) l.contents = item.uom_contents[l.uom];
+      return `<div class="pl-row" data-k="${k}">
+        <select onchange="S.pf.lines[${k}].item_id=this.value; S.pf.lines[${k}].uom=''; S.pf.lines[${k}].contents=''; pfDrawLines()"><option value="">Choose a product</option>
+          ${MAT_CATS.map(c => { const g = mats.filter(i => i.category === c || i.id === Number(l.item_id)).filter(i => i.category === c); return g.length ? `<optgroup label="${c}">${g.map(i => `<option value="${i.id}" ${i.id === Number(l.item_id) ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</optgroup>` : ""; }).join("")}</select>
+        <select onchange="S.pf.lines[${k}].uom=this.value; S.pf.lines[${k}].contents=''; pfDrawLines()" ${item ? "" : "disabled"}>${uoms.map(u => `<option ${u === l.uom ? "selected" : ""}>${esc(u)}</option>`).join("")}</select>
+        <input type="number" step="any" min="0" inputmode="decimal" value="${l.qty}" oninput="S.pf.lines[${k}].qty=this.value; pfTotals()">
+        ${needC ? `<span class="pl-contents"><input type="number" step="any" min="0" inputmode="decimal" value="${l.contents}" placeholder="?" oninput="S.pf.lines[${k}].contents=this.value"><small>${esc(item.base_uom)} / ${esc(l.uom)}</small></span>`
+          : `<span class="muted small pl-nc">${item && l.uom && l.uom !== item.base_uom ? `${qty(uomConv(l.uom, item.base_uom))} ${esc(item.base_uom)}` : ""}</span>`}
+        <input type="number" step="any" min="0" inputmode="decimal" value="${l.unit_cost}" placeholder="₱ per ${esc(l.uom || "unit")}" oninput="S.pf.lines[${k}].unit_cost=this.value; pfTotals()">
+        <span class="num pl-tot" id="plt${k}"></span>
+        <button type="button" class="rm" onclick="S.pf.lines.splice(${k},1); pfDrawLines()">×</button></div>`;
+    }).join("");
+  pfTotals();
+}
+function pfDrawItems() {
+  $("#pfItems").innerHTML = S.pf.items.length ? `<div class="pl-head ei"><span>Item</span><span>Qty</span><span>UOM</span><span>Qty / bulk</span><span>Unit cost</span><span class="num">Subtotal</span><span></span></div>`
+    + S.pf.items.map((i, k) => `<div class="pl-row ei">
+      <input value="${esc(i.item)}" placeholder="Item" oninput="S.pf.items[${k}].item=this.value">
+      <input type="number" step="any" min="0" inputmode="decimal" value="${i.qty}" oninput="S.pf.items[${k}].qty=this.value; pfTotals()">
+      <select onchange="S.pf.items[${k}].uom=this.value"><option value=""></option>${S.popts.uoms.map(u => `<option ${u.code === i.uom ? "selected" : ""}>${esc(u.code)}</option>`).join("")}</select>
+      <input type="number" step="any" min="0" inputmode="decimal" value="${i.qty_per_bulk}" oninput="S.pf.items[${k}].qty_per_bulk=this.value">
+      <input type="number" step="any" min="0" inputmode="decimal" value="${i.unit_cost}" placeholder="₱" oninput="S.pf.items[${k}].unit_cost=this.value; pfTotals()">
+      <span class="num pl-tot" id="eit${k}"></span>
+      <button type="button" class="rm" onclick="S.pf.items.splice(${k},1); pfDrawItems()">×</button></div>`).join("") : "";
+  pfTotals();
+}
+function pfDrawELines() {
+  $("#pfELines").innerHTML = S.pf.elines.length ? `<div class="pl-head el"><span>Category</span><span>Remarks</span><span>Amount</span><span></span></div>`
+    + S.pf.elines.map((l, k) => `<div class="pl-row el">
+      <select onchange="if (this.value === '__new') return pfNewCategory(${k}); S.pf.elines[${k}].category=this.value"><option value=""></option>${S.popts.expense_categories.map(c => `<option ${c === l.category ? "selected" : ""}>${esc(c)}</option>`).join("")}
+        ${l.category && !S.popts.expense_categories.includes(l.category) ? `<option selected>${esc(l.category)}</option>` : ""}<option value="__new">+ New category</option></select>
+      <input value="${esc(l.remarks || "")}" placeholder="Remarks" oninput="S.pf.elines[${k}].remarks=this.value">
+      <input type="number" step="any" min="0" inputmode="decimal" value="${l.amount}" placeholder="₱" oninput="S.pf.elines[${k}].amount=this.value; pfTotals()">
+      <button type="button" class="rm" onclick="S.pf.elines.splice(${k},1); pfDrawELines()">×</button></div>`).join("") : "";
+  pfTotals();
+}
+async function pfNewCategory(k) {
+  const name = prompt("New expense category:", "");
+  if (name && name.trim()) {
+    try { S.popts.expense_categories = await api("/expense-categories", { method: "POST", body: { name } }); S.pf.elines[k].category = name.trim(); }
+    catch (ex) { toast(ex.message, true); }
+  }
+  pfDrawELines();
+}
+function pfTotals() {
+  const f = $("#pfForm"); if (!f || !S.pf) return;
+  let sub = 0;
+  if (S.pf.kind === "purchase") S.pf.lines.forEach((l, k) => { const t = Number(l.qty || 0) * Number(l.unit_cost || 0); sub += t; const el = $("#plt" + k); if (el) el.textContent = t ? costNum(t) : ""; });
+  else {
+    S.pf.items.forEach((i, k) => { const t = Number(i.qty || 0) * Number(i.unit_cost || 0); sub += t; const el = $("#eit" + k); if (el) el.textContent = t ? costNum(t) : ""; });
+    S.pf.elines.forEach(l => sub += Number(l.amount || 0));
+  }
+  const vatInc = f.receipt_type.value === "BIR Invoice – VAT", vat = vatInc ? sub / 1.12 * 0.12 : 0, disc = Number(f.discount.value || 0);
+  $("#pfTotals").innerHTML = totalsHtml({ vat_treatment: vatInc ? "inclusive" : "non_vat", subtotal: sub, vat, discount: disc, total: sub - disc });
+}
+async function saveRecord(e) {
+  e.preventDefault();
+  const f = e.target, err = $("#pfErr"), btn = $("#pfSave"), { kind, id } = S.pf, isP = kind === "purchase"; err.textContent = "";
+  const body = { date: f.date.value, supplier_id: Number(f.supplier_id.value) || null, receipt_type: f.receipt_type.value, receipt_number: f.receipt_number.value,
+    payment: f.payment ? f.payment.value : "unpaid", remarks: f.remarks.value, discount: Number(f.discount.value || 0),
+    attachments: (pickers.pf || []).map(({ preview, ...a }) => a) };
+  if (isP) body.items = S.pf.lines.filter(l => l.item_id).map(l => ({ item_id: Number(l.item_id), uom: l.uom, qty: Number(l.qty || 0), unit_cost: Number(l.unit_cost || 0), contents: l.contents ? Number(l.contents) : null }));
+  else { body.items = S.pf.items.filter(i => i.item.trim()).map(i => ({ ...i, qty: Number(i.qty || 0), qty_per_bulk: Number(i.qty_per_bulk || 1), unit_cost: Number(i.unit_cost || 0) }));
+         body.lines = S.pf.elines.filter(l => l.category || l.amount).map(l => ({ category: l.category, remarks: l.remarks || "", amount: Number(l.amount || 0) })); }
+  btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const r = await api(`/${isP ? "purchases" : "expenses"}${id ? "/" + id : ""}`, { method: id ? "PUT" : "POST", body });
+    toast(`${r[isP ? "purchase_no" : "expense_no"]} saved — ${money2(r.total)}`);
+    if (!S.pf.phone) closeModal();
+    S.pf = null; await loadItems(); refresh();
+  } catch (ex) { err.textContent = ex.message; btn.disabled = false; btn.textContent = `Save ${isP ? "purchase" : "expense"}`; }
+}
+
+// Phone screens: the same form on top, recent entries below
+async function viewBuy() { await recordPhone("purchase"); }
+async function viewExpense() { await recordPhone("expense"); }
+async function recordPhone(kind) {
+  const isP = kind === "purchase";
+  await loadPurchasing();
+  const data = await api(`/${isP ? "purchases" : "expenses"}?date_from=${addDays(manilaToday(), -13)}&date_to=${manilaToday()}`);
+  $("#view").innerHTML = `<div class="section-title"><h2 class="serif">${isP ? "Stock In" : "Expense"}</h2></div>
+    <div class="card" id="pfHost"></div>
+    <div class="card"><h3>Last 14 days · ${money2(data.total)}</h3>
+      ${data.entries.map(r => `<div class="list-item" onclick="${isP ? "openPurchase" : "openExpense"}(${r.id})">
+        <div>${esc(r.supplier_name || "—")} · ${esc(r[isP ? "purchase_no" : "expense_no"])}<br><span class="small muted">${fmtDate(r.date)} · ${esc(payLabel(r))}</span></div>
+        <div class="r"><b>${money2(r.total)}</b><br>${recStatus(r)}</div></div>`).join("") || `<div class="empty">Nothing yet.</div>`}</div>`;
+  await recordForm(kind, null, true);
+}
+
+// ---- Vouchering & Replenishment -----------------------------------------------------------
+async function viewVouchering() { await voucherPage("voucher"); }
+async function viewReplenishment() { await voucherPage("replenishment"); }
+async function voucherPage(kind) {
+  await loadPurchasing();
+  const rep = kind === "replenishment", key = rep ? "repF" : "vouF", f = pfFilter(key, { source: "gino" });
+  const list = await api(`/vouchers?${new URLSearchParams({ kind, source: rep ? f.source : "", status: f.status, q: f.q, date_from: f.from, date_to: f.to })}`);
+  const out = rep ? await api(`/vouchers/outstanding?mode=replenishment&source=${f.source}`) : null;
+  const ccOut = rep ? await api(`/vouchers/outstanding?mode=replenishment&source=credit_card`) : [];
+  const showCC = rep && (ccOut.length || f.source === "credit_card");
+  $("#view").innerHTML = `
+    <div class="section-title"><h2 class="serif">${rep ? "Replenishment" : "Vouchering"}</h2><button class="btn" onclick="voucherForm('${kind}')">+ New ${rep ? "Replenishment" : "Voucher"}</button></div>
+    ${showCC ? `<div class="seg" style="margin-bottom:12px">${Object.entries(S.popts.rep_sources).map(([k, l]) => `<button class="${f.source === k ? "on" : ""}" onclick="S.repF.source='${k}'; refresh()">${l}</button>`).join("")}</div>` : ""}
+    ${rep ? `<div class="pf-cards"><div class="pf-card"><span>Waiting to be paid back to ${S.popts.rep_sources[f.source]}</span><b>${money2(out.reduce((s, o) => s + o.balance, 0))}</b><small>${out.length} record${out.length === 1 ? "" : "s"}</small></div></div>` : ""}
+    ${pfToolbar(key, pfSelect(key, "status", [["", "All statuses"], ["open", "Open"], ["void", "Void"]]))}
+    <div class="card"><div class="table-wrap"><table class="pf-table">
+      <thead><tr><th>Date</th><th>No.</th><th>Payee</th><th>Payment</th><th class="num">Invoices</th><th class="num">Amount</th><th>Status</th></tr></thead>
+      <tbody>${list.map(v => `<tr class="clickable ${v.status === "void" ? "void-row" : ""}" onclick="openVoucher(${v.id})"><td>${fmtDate(v.vdate)}</td><td>${esc(v.voucher_no)}</td><td>${esc(v.payee || "—")}</td>
+        <td>${esc(v.payment_type_label)}${v.check_no ? ` <span class="muted small">#${esc(v.check_no)}</span>` : ""}</td><td class="num">${v.line_count}</td><td class="num">${costNum(v.total)}</td>
+        <td>${v.status === "void" ? `<span class="badge b-gray">Void</span>` : `<span class="badge b-green">Open</span>`}</td></tr>`).join("")
+        || `<tr><td colspan="7" class="empty">No ${rep ? "replenishments" : "vouchers"} yet.</td></tr>`}</tbody></table></div></div>`;
+}
+async function voucherForm(kind) {
+  await loadPurchasing(true);
+  const rep = kind === "replenishment", source = rep ? (S.repF ? S.repF.source : "gino") : null;
+  const out = await api(`/vouchers/outstanding?mode=${rep ? "replenishment" : "voucher"}&source=${source || ""}`);
+  S.vf = { kind, source, out, sel: [], sup: "" };
+  const sups = [...new Map(out.map(o => [String(o.supplier_id || ""), o.supplier || "No supplier"])).entries()];
+  openModal(rep ? `New Replenishment · ${S.popts.rep_sources[source]}` : "New Voucher", `
+    <form id="vfForm" class="pform" onsubmit="saveVoucher(event)" autocomplete="off">
+      ${rep ? "" : `<label class="field" style="max-width:360px"><span>Supplier</span><select name="sup" onchange="vfSupplier(this.value)"><option value="">Choose a supplier</option>
+        ${sups.map(([id, n]) => `<option value="${esc(id)}">${esc(n)} · ${out.filter(o => String(o.supplier_id || "") === id).length}</option>`).join("")}</select></label>`}
+      <div class="vf-split">
+        <div class="vf-pane"><div class="vf-ph"><b>Outstanding</b><span class="muted small" id="vfOutN"></span></div><div class="vf-body" id="vfOut"></div></div>
+        <div class="vf-pane"><div class="vf-ph"><b>Current ${rep ? "replenishment" : "voucher"}</b><button type="button" class="link" onclick="S.vf.sel=[]; vfDraw()">Clear</button></div><div class="vf-body" id="vfCur"></div></div>
+      </div>
+      <div id="vfSum"></div>
+      <div class="pf-sec"><h4>${rep ? "Replenishment" : "Voucher"} details</h4>
+        <div class="pf-g3">
+          <label class="field"><span>${rep ? "Replenishment" : "Voucher"} No.</span><input value="New" readonly></label>
+          <label class="field"><span>Date *</span><input type="date" name="date" value="${manilaToday()}"></label>
+          <label class="field"><span>Payee</span><input name="payee" value="${rep ? esc(S.popts.rep_sources[source]) : ""}"></label>
+          <label class="field"><span>Payment Type *</span><select name="payment_type" onchange="$('#vfCheck').style.display = this.value === 'company_check' ? '' : 'none'">${Object.entries(S.popts.voucher_payments).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+          <label class="field" id="vfCheck"><span>Check No.</span><input name="check_no"></label>
+          <label class="field"><span>Payment Details</span><input name="payment_details" placeholder="bank / reference no."></label>
+          <label class="field"><span>Checked By</span><input name="checked_by"></label>
+          <label class="field"><span>Received By</span><input name="received_by"></label>
+          <label class="field"><span>Remarks</span><input name="remarks"></label>
+        </div></div>
+      <div class="form-error" id="vfErr"></div>
+      <div class="row edit-actions"><span style="flex:1"></span><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" id="vfSave">Create ${rep ? "replenishment" : "voucher"}</button></div>
+    </form>`, "", { wide: true });
+  vfDraw();
+}
+function vfSupplier(v) {
+  if (S.vf.sel.length && v !== S.vf.sup && !confirm(`A voucher is for one supplier only. Switching removes the ${S.vf.sel.length} selected.`)) { $("#vfForm").sup.value = S.vf.sup; return; }
+  if (v !== S.vf.sup) S.vf.sel = [];
+  S.vf.sup = v;
+  const o = S.vf.out.find(x => String(x.supplier_id || "") === v), p = $("#vfForm").payee;
+  if (o && (!p.value || p.dataset.auto)) { p.value = o.supplier || ""; p.dataset.auto = "1"; }
+  vfDraw();
+}
+function vfDraw() {
+  const rep = S.vf.kind === "replenishment", key = o => o.type + o.id;
+  const pool = S.vf.out.filter(o => !S.vf.sel.some(s => key(s) === key(o)) && (rep || (S.vf.sup !== "" && String(o.supplier_id || "") === S.vf.sup)));
+  const row = (o, act) => `<div class="vf-row" onclick="${act}"><div><b>${esc(o.no)}</b> <span class="muted small">${fmtDate(o.date)}</span><br>
+      <span class="small">${esc(o.supplier || "—")}${o.receipt_number ? " · " + esc(o.receipt_number) : ""}</span><br><span class="small muted">${esc((o.description || "").slice(0, 70))}</span></div>
+      <b class="num">${costNum(o.balance)}</b></div>`;
+  $("#vfOut").innerHTML = pool.map(o => row(o, `S.vf.sel.push(S.vf.out.find(x => x.type === '${o.type}' && x.id === ${o.id})); vfDraw()`)).join("")
+    || `<div class="empty small">${!rep && S.vf.sup === "" ? "Choose a supplier first." : "Nothing outstanding."}</div>`;
+  $("#vfOutN").textContent = pool.length ? pool.length + " to add" : "";
+  $("#vfCur").innerHTML = S.vf.sel.map(o => row(o, `S.vf.sel = S.vf.sel.filter(x => !(x.type === '${o.type}' && x.id === ${o.id})); vfDraw()`)).join("") || `<div class="empty small">Tap invoices on the left to add them.</div>`;
+  const sum = k => S.vf.sel.reduce((s, o) => s + Number(o[k] || 0), 0);
+  const net = S.vf.sel.reduce((s, o) => s + (o.vat_treatment === "inclusive" ? o.subtotal - o.vat : o.subtotal), 0);
+  $("#vfSum").innerHTML = `<table class="pf-sum vf-sum"><tbody><tr><td>Net of VAT</td><td class="num">${costNum(net)}</td></tr><tr><td>VAT</td><td class="num">${costNum(sum("vat"))}</td></tr>
+    <tr><td>Discount</td><td class="num">${costNum(sum("discount"))}</td></tr><tr class="tot"><td>NET PAYABLE</td><td class="num">${money2(sum("balance"))}</td></tr></tbody></table>`;
+}
+async function saveVoucher(e) {
+  e.preventDefault();
+  const f = e.target, err = $("#vfErr"), btn = $("#vfSave"); err.textContent = "";
+  const body = { kind: S.vf.kind, source: S.vf.source, lines: S.vf.sel.map(o => ({ type: o.type, id: o.id })),
+    ...Object.fromEntries(["date", "payee", "payment_type", "check_no", "payment_details", "checked_by", "received_by", "remarks"].map(k => [k, f[k].value])) };
+  if (body.payment_type !== "company_check") body.check_no = "";
+  btn.disabled = true;
+  try { const v = await api("/vouchers", { method: "POST", body }); toast(`${v.voucher_no} created — ${money2(v.total)}`); refresh(); openVoucher(v.id); }
+  catch (ex) { err.textContent = ex.message; btn.disabled = false; }
+}
+async function openVoucher(id) {
+  await loadPurchasing();
+  const v = await api(`/vouchers/${id}`); S.voucher = v;
+  const rep = v.kind === "replenishment";
+  openModal(`${v.voucher_no} · ${rep ? "Replenishment" : "Voucher"}`, `
+    <div class="pv-grid wide">
+      <div><span>Date</span><b>${fmtDate(v.vdate)}</b></div><div><span>Payee</span><b>${esc(v.payee || "—")}</b></div>
+      <div><span>Payment</span><b>${esc(v.payment_type_label)}${v.check_no ? " · Check No. " + esc(v.check_no) : ""}</b></div>
+      ${v.payment_details ? `<div><span>Payment details</span><b>${esc(v.payment_details)}</b></div>` : ""}
+      ${rep ? `<div><span>Paying back</span><b>${esc(v.source_label || "")}</b></div>` : ""}
+      <div><span>Checked / Received by</span><b>${esc(v.checked_by || "—")} / ${esc(v.received_by || "—")}</b></div>
+      <div><span>Status</span><b>${v.status === "void" ? `<span class="badge b-gray">Void</span>` : `<span class="badge b-green">Open</span>`}</b></div>
+      ${v.created_by ? `<div><span>Made by</span><b>${esc(v.created_by)}</b></div>` : ""}</div>
+    ${v.status === "void" ? `<p class="void-note">VOID — ${esc(v.void_reason)}</p>` : ""}
+    <div class="table-wrap"><table class="pf-table"><thead><tr><th>Record</th><th>Bill / Invoice No.</th><th>Date</th><th>Supplier / Description</th><th class="num">Payment</th></tr></thead>
+      <tbody>${v.lines.map(l => `<tr class="clickable" onclick="${l.type === "purchase" ? "openPurchase" : "openExpense"}(${l.id})"><td>${esc(l.no)}</td><td>${esc(l.receipt_number || "—")}</td><td>${fmtDate(l.date)}</td>
+        <td>${esc(l.supplier || "")}${l.description ? ` <span class="muted small">— ${esc(l.description)}</span>` : ""}</td><td class="num">${costNum(l.amount)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="pf-bottom"><div>${v.remarks ? `<p class="muted">📝 ${esc(v.remarks)}</p>` : ""}</div>${voucherSummary(v)}</div>
+    <div class="row edit-actions">
+      ${v.status !== "void" ? `<button type="button" class="btn ghost danger" onclick="voidVoucher(${v.id})">Void</button><button type="button" class="btn ghost" onclick="voucherEdit()">Edit details</button>` : ""}
+      <span style="flex:1"></span><button type="button" class="btn" onclick="printVoucher()">🖨 Print remittance advice</button></div>`, "", { wide: true });
+}
+function voucherSummary(v) {
+  const sum = k => v.lines.reduce((s, l) => s + Number(l[k] || 0), 0);
+  return `<table class="pf-sum"><tbody><tr><td>Net of VAT</td><td class="num">${costNum(sum("net_of_vat"))}</td></tr><tr><td>VAT</td><td class="num">${costNum(sum("vat"))}</td></tr>
+    <tr><td>Discount</td><td class="num">${costNum(sum("discount"))}</td></tr><tr class="tot"><td>NET PAYABLE</td><td class="num">${money2(v.total)}</td></tr></tbody></table>`;
+}
+function voucherEdit() {
+  const v = S.voucher, fld = (n, l) => `<label class="field"><span>${l}</span><input name="${n}" value="${esc(v[n] || "")}"></label>`;
+  openModal(`Edit ${v.voucher_no}`, `<form onsubmit="saveVoucherEdit(event)">
+    <div class="grid2"><label class="field"><span>Date</span><input type="date" name="date" value="${v.vdate}"></label>${fld("payee", "Payee")}
+      <label class="field"><span>Payment Type</span><select name="payment_type">${Object.entries(S.popts.voucher_payments).map(([k, l]) => `<option value="${k}" ${v.payment_type === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      ${fld("check_no", "Check No.")}${fld("payment_details", "Payment Details")}${fld("checked_by", "Checked By")}${fld("received_by", "Received By")}${fld("remarks", "Remarks")}</div>
+    <div class="form-error" id="veErr"></div>
+    <div class="row edit-actions"><span style="flex:1"></span><button type="button" class="btn ghost" onclick="openVoucher(${v.id})">Cancel</button><button class="btn">Save</button></div></form>`);
+}
+async function saveVoucherEdit(e) {
+  e.preventDefault(); const f = e.target;
+  const body = Object.fromEntries(["date", "payee", "payment_type", "check_no", "payment_details", "checked_by", "received_by", "remarks"].map(k => [k, f[k].value]));
+  try { await api(`/vouchers/${S.voucher.id}`, { method: "PUT", body }); toast("Saved"); openVoucher(S.voucher.id); refresh(); }
+  catch (ex) { $("#veErr").textContent = ex.message; }
+}
+async function voidVoucher(id) {
+  const v = S.voucher;
+  const reason = prompt(`Void ${v.voucher_no}? It stays on record marked VOID. Its ${v.lines.length} record${v.lines.length === 1 ? "" : "s"} go back to ${v.kind === "replenishment" ? "Replenishment" : "the outstanding list"} so they can be paid again.\nReason:`, "");
+  if (reason === null) return;
+  try { await api(`/vouchers/${id}/void`, { method: "POST", body: { reason } }); toast("Voided"); closeModal(); refresh(); }
+  catch (ex) { toast(ex.message, true); }
+}
+function printVoucher() {
+  const v = S.voucher, rep = v.kind === "replenishment";
+  const css = `body{font:13px/1.45 Inter,Arial,sans-serif;color:#222;margin:0} .ra{max-width:780px;margin:0 auto} .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #222;padding-bottom:10px;margin-bottom:12px}
+    .n{font-size:18px;font-weight:700} h1{font-size:18px;margin:0;letter-spacing:.05em;text-align:right} .meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;margin-bottom:12px}
+    table{width:100%;border-collapse:collapse;margin:8px 0} th,td{border-bottom:1px solid #ccc;padding:6px;text-align:left} th{background:#f3f3f3} .num{text-align:right} .sum{width:320px;margin-left:auto} .sum .tot td{font-weight:700;border-top:2px solid #222}
+    .sig{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:40px} .sig div{border-top:1px solid #222;padding-top:4px;font-size:12px} .void{color:#b00;font-weight:700;font-size:16px} @page{size:A4;margin:16mm}`;
+  const sum = k => v.lines.reduce((s, l) => s + Number(l[k] || 0), 0), n2 = x => Number(x || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const w = window.open("", "_blank");
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(v.voucher_no)} — ${rep ? "Replenishment" : "Remittance Advice"}</title><style>${css}</style></head><body><div class="ra">
+    <div class="top"><div><div class="n">Rochar Gelato</div><div>Artisan Gelato</div></div><div><h1>${rep ? "REPLENISHMENT" : "REMITTANCE ADVICE"}</h1><div style="text-align:right">Reference No.: <b>${esc(v.voucher_no)}</b></div></div></div>
+    ${v.status === "void" ? `<p class="void">VOID — ${esc(v.void_reason)}</p>` : ""}
+    <div class="meta"><div><b>Payment To:</b> ${esc(v.payee || "—")}</div><div><b>Date:</b> ${fmtDate(v.vdate)}</div><div><b>Payment Form:</b> ${esc(v.payment_type_label)}</div>
+      <div><b>Payment Details:</b> ${esc([v.check_no ? "Check No. " + v.check_no : "", v.payment_details].filter(Boolean).join(" · ") || "—")}</div></div>
+    <table><thead><tr><th>Bill / Invoice No.</th><th>Bill Date</th><th>Supplier / Description</th><th class="num">Payment</th></tr></thead><tbody>
+      ${v.lines.map(l => `<tr><td>${esc(l.receipt_number || l.no)}</td><td>${fmtDate(l.date)}</td><td>${esc(l.supplier || "")}${l.description ? " — " + esc(l.description) : ""}</td><td class="num">${n2(l.amount)}</td></tr>`).join("")}</tbody></table>
+    <table class="sum"><tbody><tr><td>Net of VAT</td><td class="num">${n2(sum("net_of_vat"))}</td></tr><tr><td>VAT</td><td class="num">${n2(sum("vat"))}</td></tr><tr><td>Discount</td><td class="num">${n2(sum("discount"))}</td></tr>
+      <tr class="tot"><td>NET PAYABLE</td><td class="num">₱${n2(v.total)}</td></tr></tbody></table>
+    <div><b>Remarks:</b> ${esc(v.remarks || "—")}</div>
+    <div class="sig"><div>${esc(v.checked_by || "")}<br><b>Checked By</b></div><div>${esc(v.received_by || "")}<br><b>Received By</b></div><div>${esc(v.payment_type_label)}<br><b>Payment Form</b></div><div>${esc([v.check_no, v.payment_details].filter(Boolean).join(" · "))}<br><b>Payment Details</b></div></div>
+  </div><script>setTimeout(function(){window.print();},350);<\/script></body></html>`);
+  w.document.close();
 }
 
 // ============================================================================
@@ -3042,7 +3420,7 @@ const CATALOG = {
 const BASE_UNITS = [["", "— same as buy unit —"], ["g", "grams (g)"], ["ml", "millilitres (ml)"], ["pc", "pieces (pc)"]];
 const imgUrl = i => i && i.image_updated_at ? `${API_BASE}/item-images/${i.id}?v=${Date.parse(i.image_updated_at)}` : null;
 const thumb = i => imgUrl(i) ? `<img class="pthumb" src="${imgUrl(i)}" alt="" loading="lazy">` : `<span class="pthumb ph">${esc(initials(i.name))}</span>`;
-const buyUnit = m => m.variant || "unit";
+const buyUnit = m => m.base_uom || m.variant || "unit";
 const recipeUnit = m => m.base_unit || buyUnit(m);
 const perRecipeUnit = m => Number(m.unit_cost || 0) / (Number(m.content_qty) || 1);
 function costView(i) {
@@ -3052,7 +3430,7 @@ function costView(i) {
   return `${money(i.unit_cost)} <span class="small muted">manual</span>`;
 }
 async function viewProducts() { await viewCatalog("products"); }
-async function viewMaterials() { await viewCatalog("materials"); }
+async function viewMaterials() { await viewProductList(); }
 async function viewCatalog(kind) {
   await loadItems();
   const C = CATALOG[kind], f = S[C.filterKey] || "All";
@@ -3501,7 +3879,7 @@ async function viewDashboard() {
       ${tile("Delivery fees collected", money(d.delivery_fees))}
       ${tile("Purchases", money(d.purchases))}
       ${tile(`<a href="#receivables">Receivables outstanding</a>`, money(d.receivables_outstanding))}
-      ${tile(`<a href="#liabilities">Unpaid liabilities</a>`, money(d.liabilities_unpaid))}
+      ${tile(`<a href="#replenishment">To pay back Gino</a>`, money(d.liabilities_unpaid))}
       ${tile(`<a href="#reconciliation">Days not reconciled</a>`, d.unreconciled_days, d.unreconciled_days ? "neg" : "")}
       ${tile("Open orders now", d.open_orders)}
     </div>
@@ -3751,59 +4129,6 @@ function receivableModal(id, editing = false) {
 async function deletePayment(id) {
   if (!confirm("Remove this payment? The balance goes back up.")) return;
   try { await api(`/payments/${id}`, { method: "DELETE" }); closeModal(); toast("Payment removed"); refresh(); }
-  catch (err) { toast(err.message, true); }
-}
-
-async function viewLiabilities() {
-  const show = S.liabShow || "unpaid";
-  const r = await api(`/liabilities?show=${show}`);
-  S.liabilities = r.entries;
-  $("#view").innerHTML = `
-    <div class="section-title"><h2 class="serif">Liabilities</h2></div>
-    <div class="tiles"><div class="tile"><div class="label">Owed to Gino</div><div class="value">${money(r.unpaid_by_method["Gino"])}</div></div>
-      <div class="tile"><div class="label">Owed on credit card</div><div class="value">${money(r.unpaid_by_method["Credit Card"])}</div></div>
-      <div class="tile"><div class="label">Total unpaid</div><div class="value">${money(r.unpaid_total)}</div></div></div>
-    <div class="chips"><button class="${show === "unpaid" ? "active" : ""}" onclick="S.liabShow='unpaid';refresh()">Unpaid</button>
-      <button class="${show === "all" ? "active" : ""}" onclick="S.liabShow='all';refresh()">All (incl. settled)</button></div>
-    ${selCard("liab", liabilityModal, `<div class="table-wrap"><table>
-      <thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Paid by</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead>
-      <tbody>${r.entries.map((x, i) => `<tr data-row="${i}">
-        <td>${fmtDateTime(x.when)}</td><td>${x.kind === "purchase" ? "Purchase" : "Expense"}</td><td>${esc(x.description)}${x.attachments.length ? ` ${attachmentLinks(x.attachments)}` : ""}</td>
-        <td><span class="badge ${x.payment_method === "Gino" ? "b-blue" : "b-gray"}">${esc(x.payment_method)}</span></td><td class="num"><b>${money(x.total)}</b></td>
-        <td>${x.settled_at ? `<span class="badge b-green">SETTLED</span> <span class="small muted">${fmtDate(manilaParts(new Date(x.settled_at)).date)} via ${esc(x.settled_method)}</span>` : `<span class="badge b-red">UNPAID</span>`}</td>
-        <td>${x.settled_at ? "" : `<button class="btn sm" onclick="reimburse(${i})">REIMBURSE</button>`}</td></tr>`).join("")
-        || `<tr><td colspan="7" class="empty">${show === "unpaid" ? "Nothing owed." : "No Gino or credit card purchases/expenses yet."}</td></tr>`}</tbody>
-    </table></div>`)}`;
-}
-function liabilityModal(i) {
-  const x = S.liabilities[Number(i)]; if (!x) return;
-  openModal(`${x.kind === "purchase" ? "Purchase" : "Expense"} · ${money(x.total)}`, `
-    <p class="muted">${fmtDateTime(x.when)} · paid by <b>${esc(x.payment_method)}</b></p>
-    <table><tbody>${x.lines.map(l => `<tr><td>${esc(l.item_name || l.particulars)}</td><td class="num">${money(l.amount)}</td></tr>`).join("")}</tbody></table>
-    <p>${x.settled_at ? `<span class="badge b-green">SETTLED</span> ${fmtDateTime(x.settled_at)} via ${esc(x.settled_method)}` : `<span class="badge b-red">UNPAID</span>`}</p>
-    <div class="proof-grid">${attachmentsHtml(x.attachments)}</div>
-    <div class="row edit-actions">
-      <button type="button" class="btn ghost sm" onclick="closeModal(); go('${x.kind === "purchase" ? "purchases" : "expenses"}')">Open in ${x.kind === "purchase" ? "Purchases" : "Expenses"}</button>
-      <span style="flex:1"></span>
-      ${x.settled_at ? `<button class="btn ghost" onclick="unsettle('${x.kind}', ${x.id})">Mark as unpaid again</button>` : `<button class="btn" onclick="reimburse(${Number(i)})">REIMBURSE</button>`}</div>`);
-}
-function reimburse(i) {
-  const x = S.liabilities[i];
-  openModal(`${x.payment_method === "Gino" ? "Reimburse Gino" : "Pay credit card"} — ${money(x.total)}`, `
-    <form onsubmit="submitReimburse(event, '${x.kind}', ${x.id})">
-      <p class="muted">${esc(x.description)} · ${fmtDateTime(x.when)}</p>
-      <div class="field"><span>Paid back from</span><div class="chips">${SALE_METHODS.map(m => `<label><input type="radio" name="method" value="${m}" ${m === "GCash" ? "checked" : ""}><span>${m}</span></label>`).join("")}</div></div>
-      <label class="field"><span>Date & time</span><input name="when" type="datetime-local" value="${localInputNow()}"></label>
-      <button class="btn block big">Mark as SETTLED</button></form>`);
-}
-async function submitReimburse(e, kind, id) {
-  e.preventDefault(); const f = e.target;
-  try { await api(`/liabilities/${kind}/${id}/reimburse`, { method: "POST", body: { method: f.method.value, settled_at: fromManilaInput(f.when.value) } }); closeModal(); toast("Settled"); refresh(); }
-  catch (err) { toast(err.message, true); }
-}
-async function unsettle(kind, id) {
-  if (!confirm("Mark this as unpaid again?")) return;
-  try { await api(`/liabilities/${kind}/${id}/unsettle`, { method: "POST" }); closeModal(); toast("Back to unpaid"); refresh(); }
   catch (err) { toast(err.message, true); }
 }
 
@@ -4154,7 +4479,7 @@ async function changePin(e) {
 const VIEWS = {
   notifs: viewNotifs, recipe: viewRecipeMobile, pos: viewPOS, orders: viewSchedule, schedule: viewSchedule, sales: viewSales, buy: viewBuy, expense: viewExpense, make: viewMake, count: viewCount,
   dashboard: viewDashboard, customers: viewCustomers, resellers: viewResellers, reconciliation: viewReconciliation,
-  receivables: viewReceivables, liabilities: viewLiabilities, inventory: viewInventory,
+  receivables: viewReceivables, vouchering: viewVouchering, replenishment: viewReplenishment, suppliers: viewSuppliers, inventory: viewInventory,
   products: viewProducts, recipes: viewRecipes, materials: viewMaterials, purchases: viewPurchases, expenses: viewExpenses, settings: viewSettings, system: viewSystem,
 };
 window.addEventListener("hashchange", () => {
