@@ -3631,12 +3631,12 @@ async function viewRecipes() {
     <div class="section-title"><h2 class="serif">Recipes</h2><button class="btn" onclick="newRecipe()">+ New recipe</button></div>
     ${recipeTabs()}
     <div class="card"><div class="table-wrap"><table>
-      <thead><tr><th>Recipe</th><th class="num">Batch weight</th><th class="num">Ingredients</th><th class="num">Batch cost</th><th class="num">Cost per kg</th></tr></thead>
+      <thead><tr><th>Recipe</th><th class="num">Batch weight</th><th class="num">Ingredients</th><th class="num">Batch cost</th><th class="num">Cost per pint</th></tr></thead>
       <tbody>${list.map(r => `<tr class="clickable" onclick="openRecipe(${r.id})">
           <td><b>${esc(r.name)}</b>${r.notes ? `<br><span class="small muted">${esc(r.notes)}</span>` : ""}</td>
           <td class="num">${grams(r.total_grams)} g</td><td class="num">${r.line_count}</td>
           <td class="num">${money(r.batch_cost)}${r.missing_costs ? ` <span class="badge b-amber" title="ingredients without a cost">${r.missing_costs} no cost</span>` : ""}</td>
-          <td class="num">${r.cost_per_kg !== null ? money(r.cost_per_kg) : "—"}</td></tr>`).join("")
+          <td class="num">${r.cost_per_pint != null ? money(r.cost_per_pint) : "—"}</td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">No recipes yet. Build your ingredient list first (Ingredients tab), then tap “+ New recipe”.</td></tr>`}</tbody>
     </table></div></div>`;
 }
@@ -3644,7 +3644,7 @@ function openRecipe(id) { S.recipeId = id; S.recipeEdit = false; S.recipeMult = 
 function newRecipe() { S.recipeId = "new"; S.recipeEdit = true; go("recipes"); }
 async function viewRecipeDetail() {
   const [ings, r] = await Promise.all([api("/recipe-ingredients"),
-    S.recipeId === "new" ? Promise.resolve({ id: null, name: "", notes: "", lines: [], total_grams: 0, batch_cost: 0, missing_costs: 0, cost_per_kg: null })
+    S.recipeId === "new" ? Promise.resolve({ id: null, name: "", notes: "", lines: [], total_grams: 0, batch_cost: 0, missing_costs: 0, cost_per_kg: null, cost_per_pint: null })
                          : api(`/batch-recipes/${S.recipeId}`)]);
   S.ingredients = ings; S.recipe = r;
   if (S.recipeEdit) {
@@ -3676,7 +3676,7 @@ async function viewRecipeDetail() {
           .map((h, k) => k === 3 && r.lines.length ? `<tr class="tot"><td></td><td><b>Total</b></td><td class="num"><b data-g="${r.total_grams}">${grams(r.total_grams)} g</b></td><td class="num"><b>100%</b></td><td class="num"><b data-c="${r.batch_cost}">${money(r.batch_cost)}</b></td></tr>` + h : h).join("")
         || `<tr><td colspan="5" class="empty">No ingredients yet — tap Edit.</td></tr>`}</tbody>
     </table></div>
-    <p class="small muted" style="margin-bottom:0">${r.cost_per_kg !== null ? `Cost per kg: <b>${money(r.cost_per_kg)}</b>. ` : ""}${r.missing_costs ? `${r.missing_costs} without cost` : ""}</p></div>`;
+    <p class="small muted" style="margin-bottom:0">${r.cost_per_pint != null ? `Cost per pint (500 g): <b>${money(r.cost_per_pint)}</b>. ` : ""}${r.missing_costs ? `${r.missing_costs} without cost` : ""}</p></div>`;
   applyMult(S.recipeMult || 1);
 }
 // Phone: pick a recipe, multiply, read Ingredient | Weight.
@@ -3866,7 +3866,7 @@ function editIngredient(id) {
       { name: "material_id", label: "Linked material (for cost)", type: "select", options: [["", "— none —"], ...mats.map(m => [String(m.id), itemLabel(m.name, m.variant)])],
         view: o => o.material_id ? esc(itemLabel(o.material_name, o.material_variant)) : `<span class="muted">none</span>` },
       { name: "notes", label: "Notes", type: "textarea" }],
-    top: `<p class="small muted" style="margin-top:0">${i.cost_per_g !== null ? `Cost: ${money4(i.cost_per_g)} per g · ${money(i.cost_per_g * 1000)} per kg` : "No cost yet."} · used in ${i.used_in} recipe${i.used_in === 1 ? "" : "s"}</p>`,
+    top: `<p class="small muted" style="margin-top:0">${i.cost_per_g !== null ? `Cost: ${money4(i.cost_per_g)} per g · ${money(i.cost_per_g * 500)} per 500 g` : "No cost yet."} · used in ${i.used_in} recipe${i.used_in === 1 ? "" : "s"}</p>`,
     onRemove: () => api(`/recipe-ingredients/${i.id}`, { method: "DELETE" }),
     removeConfirm: `Remove “${i.name}” from your ingredients?` });
 }

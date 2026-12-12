@@ -2848,6 +2848,7 @@ def delete_ingredient(ing_id: int):
 
 
 # Batch recipes — grams per ingredient for one batch, in your own order.
+PINT_GRAMS = 500   # costing is per pint: 1 pint = 500 g of mix, whatever the recipe
 RECIPE_STAGES = ("prep", "initial", "prechurn", "mixins")   # Ingredient Prep → Initial Mixture → Pre-Churn → Mix-ins
 
 
@@ -2899,7 +2900,8 @@ def recipe_detail(cur, recipe_id: int) -> dict:
     r["prechurn_temp"] = float(r["prechurn_temp"]) if r.get("prechurn_temp") is not None else None
     r.update({"lines": lines, "total_grams": round(total, 3), "batch_cost": round(cost, 2), "missing_costs": missing,
               "stage_grams": {k: round(v, 3) for k, v in stage_g.items()},
-              "cost_per_kg": round(cost / total * 1000, 2) if total else None})
+              "cost_per_kg": round(cost / total * 1000, 2) if total else None,
+              "cost_per_pint": round(cost / total * PINT_GRAMS, 2) if total else None})   # 1 pint = 500 g of any recipe
     return r
 
 
