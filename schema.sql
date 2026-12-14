@@ -995,3 +995,38 @@ BEGIN
   END LOOP;
   INSERT INTO app_secrets (key, value) VALUES ('yappari_form_2026_12_12', now()::text);
 END $$;
+
+
+-- v28: Matcha Gelato updated (Marc, 14 Dec 2026) — exactly 500 g; adds Maltodextrin 10 DE. Runs once.
+DO $$
+DECLARE rid INT; v RECORD; ing INT; mid INT;
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_secrets WHERE key = 'recipe_matcha_2026_12_14') THEN RETURN; END IF;
+  -- new ingredient: Maltodextrin 10 DE (on the Product List, bought by the kg; price to follow)
+  SELECT id INTO mid FROM items WHERE category IN ('Raw Material', 'Packaging') AND lower(name) IN ('maltodextrin 10 de', 'maltodextrin') ORDER BY id LIMIT 1;
+  IF mid IS NULL THEN
+    INSERT INTO items (name, category, variant, base_uom, base_unit, content_qty, purchase_uoms, bulk_uoms, unit_cost, active)
+    VALUES ('Maltodextrin 10 DE', 'Raw Material', '', 'g', 'g', 1, '["kg"]', '[]', 0, true)
+    ON CONFLICT (name, variant) DO NOTHING RETURNING id INTO mid;
+    IF mid IS NULL THEN SELECT id INTO mid FROM items WHERE name = 'Maltodextrin 10 DE' AND variant = ''; END IF;
+  END IF;
+  SELECT id INTO ing FROM recipe_ingredients WHERE lower(name) IN ('maltodextrin 10 de', 'maltodextrin') ORDER BY id LIMIT 1;
+  IF ing IS NULL THEN
+    INSERT INTO recipe_ingredients (name, material_id) VALUES ('Maltodextrin 10 DE', mid);
+  ELSE
+    UPDATE recipe_ingredients SET material_id = COALESCE(material_id, mid) WHERE id = ing;
+  END IF;
+  SELECT id INTO rid FROM batch_recipes WHERE lower(name) = 'matcha gelato' ORDER BY id LIMIT 1;
+  IF rid IS NOT NULL THEN
+    DELETE FROM batch_recipe_lines WHERE recipe_id = rid AND stage IN ('initial', 'prechurn');
+    FOR v IN SELECT * FROM (VALUES (1,'water',207.24),(2,'milk powder',52.66),(3,'whipping cream',133.70),(4,'sucrose',39.69),
+        (5,'dextrose',27.39),(6,'maltodextrin 10 de',16.10),(7,'inulin',6.42),(8,'base6',2.50),(9,'matcha',14.00),(10,'salt',0.30)) AS t(pos, n, g) LOOP
+      SELECT id INTO ing FROM recipe_ingredients WHERE lower(name) = v.n;
+      IF ing IS NOT NULL THEN
+        INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage) VALUES (rid, ing, v.g, v.pos, 'initial');
+      END IF;
+    END LOOP;
+    UPDATE batch_recipes SET updated_at = now() WHERE id = rid;
+  END IF;
+  INSERT INTO app_secrets (key, value) VALUES ('recipe_matcha_2026_12_14', now()::text);
+END $$;
