@@ -2146,8 +2146,7 @@ function orderMessage(o) {
   const f = fillVars(S.settings.msg_customer_footer || "", o);
   const lines = o.items.map(i => `${qty(i.qty)}x ${itemLabel(i.name, i.variant)} - ${money(i.amount)}`);
   if (Number(o.delivery_fee) > 0) lines.push(`Delivery Fee: ${money(o.delivery_fee)}`);
-  const footer = o.payment_status === "credit" ? "" : f;   // no "send payment to QR" line for credit sales
-  return `${h}\n\n${lines.join("\n")}\n${MSG_RULE}\nTotal: ${money(o.total)}${footer ? "\n\n" + footer : ""}`;
+  return `${h}\n\n${lines.join("\n")}\n${MSG_RULE}\nTotal: ${money(o.total)}${f ? "\n\n" + f : ""}`;   // last line always included, credit or not
 }
 function drawOrderCard(id) {
   const box = $("#orderCards"); if (!box) return;
@@ -4465,7 +4464,7 @@ async function viewSettings() {
         <div class="cs-col"><div class="cs-head">Button 1 · order total</div>
           ${nameBox("customer", "Total Info")}
           ${area("msg_customer_header", "First line (before the items)", 2)}
-          ${area("msg_customer_footer", "Last line (after the total)", 4, "Left out automatically for credit orders.")}
+          ${area("msg_customer_footer", "Last line (after the total)", 4)}
           <div class="field"><span>Preview (sample order)</span><pre class="cs-preview" id="pv_customer"></pre></div></div>
         <div class="cs-col"><div class="cs-head">Button 2</div>
           ${nameBox("location", "Loc Guide")}
