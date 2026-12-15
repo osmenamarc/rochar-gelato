@@ -1754,6 +1754,15 @@ const rangeQuery = key => `date_from=${S[key].from}&date_to=${S[key].to}`;
 
 // Photos are shrunk before upload (max 1600 px, JPEG) so they upload fast
 // on mobile data and don't fill up the database.
+// a photo's type — some browsers leave it blank for iPhone HEIC photos, so go by the file name too
+function photoMime(file) {
+  if (file.type && file.type.startsWith("image/")) return file.type;
+  const ext = (file.name || "").split(".").pop().toLowerCase();
+  return { heic: "image/heic", heif: "image/heif", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" }[ext] || "";
+}
+function loadImg(url) {
+  return new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
+}
 function readAsDataURL(file) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
 }
@@ -1762,9 +1771,14 @@ async function prepareFile(file) {
     need(file.size <= 5 * 1024 * 1024, `${file.name} is over 5 MB.`);
     return { filename: file.name, mime: file.type, data_b64: await readAsDataURL(file), preview: null };
   }
-  need(file.type.startsWith("image/"), `${file.name}: only photos and PDFs can be attached.`);
+  const mime = photoMime(file);
+  need(mime, `${file.name}: only photos and PDFs can be attached.`);
   const url = await readAsDataURL(file);
-  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Couldn't read that photo.")); i.src = url; });
+  const img = await loadImg(url);
+  if (!img) {   // the browser can't open it (e.g. iPhone HEIC) — send the original; the server converts it
+    need(file.size <= 15 * 1024 * 1024, `${file.name} is over 15 MB.`);
+    return { filename: file.name || "photo", mime, data_b64: url, preview: null };
+  }
   // Standard receipt/document size across all the apps: 1280 px on the
   // long side, JPEG 72% - about 100-200 KB and still readable.
   const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
@@ -1791,7 +1805,7 @@ async function addFiles(key, input) {
   input.value = ""; drawFiles(key);
 }
 function drawFiles(key) {
-  $("#files_" + key).innerHTML = pickers[key].map((f, i) => `<div class="thumb">${f.preview ? `<img src="${f.preview}">` : "PDF"}
+  $("#files_" + key).innerHTML = pickers[key].map((f, i) => `<div class="thumb">${f.preview ? `<img src="${f.preview}">` : f.mime === "application/pdf" ? "PDF" : "Photo"}
     <button type="button" class="x" onclick="pickers['${key}'].splice(${i},1);drawFiles('${key}')">×</button></div>`).join("");
 }
 function attachmentsHtml(list) {
@@ -2988,7 +3002,7 @@ async function saveMaterial(e, id) {
   try {
     const r = id ? await api(`/materials/${id}`, { method: "PUT", body }) : await api("/materials", { method: "POST", body });
     const mid = id || r.id;
-    if (S.pendingPhoto) { await api(`/items/${mid}/image`, { method: "PUT", body: { mime: "image/jpeg", data_b64: S.pendingPhoto } }); S.pendingPhoto = null; }
+    if (S.pendingPhoto) { await api(`/items/${mid}/image`, { method: "PUT", body: photoBody(S.pendingPhoto) }); S.pendingPhoto = null; }
     await loadItems(); closeModal(); toast(id ? "Product saved" : "Product added"); refresh();
   } catch (ex) { err.textContent = ex.message; }
 }
@@ -3728,9 +3742,11 @@ function photoEditor(i) {
 }
 // Photos are cropped square and shrunk on the device before upload.
 async function preparePhoto(file) {
-  need(file.type.startsWith("image/"), "Choose a photo.");
+  const mime = photoMime(file);
+  need(mime, "Choose a photo.");
   const url = await readAsDataURL(file);
-  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Couldn't read that photo.")); i.src = url; });
+  const img = await loadImg(url);
+  if (!img) { need(file.size <= 15 * 1024 * 1024, "That photo is over 15 MB."); return { raw: url, mime }; }   // server converts it
   // Standard product-photo size across all the apps: 800 px, JPEG 80%.
   const side = Math.min(img.width, img.height), size = Math.min(800, side);
   const c = document.createElement("canvas"); c.width = c.height = size;
@@ -3738,13 +3754,15 @@ async function preparePhoto(file) {
   ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
   return c.toDataURL("image/jpeg", 0.8);
 }
+// a shrunk photo is a JPEG data URL; one the browser couldn't open goes up as-is ({ raw, mime })
+const photoBody = p => typeof p === "string" ? { mime: "image/jpeg", data_b64: p } : { mime: p.mime, data_b64: p.raw };
 async function pickPhoto(input) {
   const f = input.files[0]; if (!f) return;
   try {
     S.pendingPhoto = await preparePhoto(f);
-    $("#photoPrev").innerHTML = `<img class="pthumb" src="${S.pendingPhoto}">`;
+    $("#photoPrev").innerHTML = typeof S.pendingPhoto === "string" ? `<img class="pthumb" src="${S.pendingPhoto}">` : `<span class="small muted">Photo ready</span>`;
     if (EDIT && EDIT.obj && EDIT.obj.id && $("#editForm")) {        // editing an existing product → upload right away
-      await api(`/items/${EDIT.obj.id}/image`, { method: "PUT", body: { mime: "image/jpeg", data_b64: S.pendingPhoto } });
+      await api(`/items/${EDIT.obj.id}/image`, { method: "PUT", body: photoBody(S.pendingPhoto) });
       S.pendingPhoto = null; toast("Photo saved"); await loadItems(); refresh();
     }
   } catch (err) { toast(err.message, true); }
@@ -3790,7 +3808,7 @@ async function addProduct(e) {
     const item = await api("/items", { method: "POST", body: { name: f.name.value, category: f.category.value, variant: f.variant ? f.variant.value : "",
       unit_cost: Number(f.unit_cost.value || 0), selling_price: gel ? Number(f.selling_price.value || 0) : 0,
       base_unit: f.base_unit ? f.base_unit.value : "", content_qty: f.content_qty && f.content_qty.value ? Number(f.content_qty.value) : 1 } });
-    if (S.pendingPhoto) { await api(`/items/${item.id}/image`, { method: "PUT", body: { mime: "image/jpeg", data_b64: S.pendingPhoto } }); S.pendingPhoto = null; }
+    if (S.pendingPhoto) { await api(`/items/${item.id}/image`, { method: "PUT", body: photoBody(S.pendingPhoto) }); S.pendingPhoto = null; }
     await loadItems(); refresh();
     const label = itemLabel(item.name, item.variant);
     if (again) {

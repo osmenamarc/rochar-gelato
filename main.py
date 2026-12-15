@@ -1174,6 +1174,37 @@ class AttachmentIn(BaseModel):
     data_b64: str
 
 
+BROWSER_IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+
+
+def normalize_image(data: bytes, mime: str, max_side: int, quality: int, square: bool = False):
+    """Photos the browser couldn't shrink (iPhone HEIC etc.) are converted here to a normal JPEG
+    of the standard size. If even that fails, the original is kept — saving never fails over a photo."""
+    if mime in BROWSER_IMAGE_TYPES and not square and len(data) <= 1_500_000:
+        return data, mime
+    try:
+        import io
+        from PIL import Image, ImageOps
+        try:
+            import pillow_heif
+            pillow_heif.register_heif_opener()
+        except Exception:
+            pass
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        if im.mode in ("RGBA", "LA", "P"):
+            im = im.convert("RGBA"); bg = Image.new("RGB", im.size, (255, 255, 255)); bg.paste(im, mask=im.split()[-1]); im = bg
+        else:
+            im = im.convert("RGB")
+        if square:
+            side = min(im.size); l, t = (im.width - side) // 2, (im.height - side) // 2
+            im = im.crop((l, t, l + side, t + side))
+        im.thumbnail((max_side, max_side), Image.LANCZOS)
+        out = io.BytesIO(); im.save(out, "JPEG", quality=quality, optimize=True)
+        return out.getvalue(), "image/jpeg"
+    except Exception:
+        return data, mime
+
+
 def save_attachments(cur, owner_type: str, owner_id: int, files: List[AttachmentIn]):
     for f in files:
         if not (f.mime.startswith("image/") or f.mime == "application/pdf"):
@@ -1182,10 +1213,13 @@ def save_attachments(cur, owner_type: str, owner_id: int, files: List[Attachment
             data = base64.b64decode(f.data_b64.split(",")[-1])
         except Exception:
             raise HTTPException(400, "Couldn't read the attached file.")
+        mime = f.mime
+        if mime.startswith("image/"):
+            data, mime = normalize_image(data, mime, 1280, 72)
         if len(data) > MAX_ATTACHMENT_BYTES:
             raise HTTPException(400, f"“{f.filename or 'Attachment'}” is too large (max 6 MB).")
         cur.execute("INSERT INTO attachments (owner_type, owner_id, filename, mime, data) VALUES (%s,%s,%s,%s,%s);",
-                    (owner_type, owner_id, f.filename[:200], f.mime, data))
+                    (owner_type, owner_id, (f.filename if mime == f.mime else (f.filename.rsplit(".", 1)[0] or "photo") + ".jpg")[:200], mime, data))
 
 
 # ============================================================================
@@ -3040,8 +3074,12 @@ def set_item_image(item_id: int, p: ImageIn):
         data = base64.b64decode(p.data_b64.split(",")[-1])
     except Exception:
         raise HTTPException(400, "Couldn't read that photo.")
+    mime = p.mime
+    if mime not in BROWSER_IMAGE_TYPES or len(data) > 2 * 1024 * 1024:
+        data, mime = normalize_image(data, mime, 800, 80, square=True)
     if len(data) > 2 * 1024 * 1024:
         raise HTTPException(400, "Photo is too large (max 2 MB).")
+    p.mime = mime
     with db() as conn:
         if not conn.execute("SELECT 1 FROM items WHERE id = %s;", (item_id,)).fetchone():
             raise HTTPException(404, "Product not found.")
