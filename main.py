@@ -2866,6 +2866,12 @@ def check_material(cur, material_id):
 @api.get("/recipe-ingredients")
 def list_ingredients():
     with db() as conn, conn.cursor() as cur:
+        # every active raw material on the Ingredients list can be picked in a recipe
+        cur.execute("""INSERT INTO recipe_ingredients (name, material_id)
+                       SELECT i.name, i.id FROM items i
+                        WHERE i.category = 'Raw Material' AND i.active
+                          AND NOT EXISTS (SELECT 1 FROM recipe_ingredients ri WHERE ri.material_id = i.id)
+                       ON CONFLICT DO NOTHING;""")
         refresh_costs(cur)
         cur.execute(INGREDIENT_SQL + " ORDER BY lower(ri.brand), lower(ri.name);")
         return [ingredient_out(r) for r in cur.fetchall()]

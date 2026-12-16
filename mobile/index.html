@@ -3858,21 +3858,18 @@ function recipeTabs() {
     <button class="${t === "ingredients" ? "on" : ""}" onclick="S.recipeTab='ingredients'; go('recipes')">Ingredients</button></div>`;
 }
 async function viewRecipes() {
-  if ((S.recipeTab || "recipes") === "ingredients") return viewIngredients();
   if (S.recipeId) return viewRecipeDetail();
   const list = await api("/batch-recipes");
   S.batchRecipes = list;
   $("#view").innerHTML = `
     <div class="section-title"><h2 class="serif">Recipes</h2><button class="btn" onclick="newRecipe()">+ New recipe</button></div>
-    ${recipeTabs()}
     <div class="card"><div class="table-wrap"><table>
-      <thead><tr><th>Recipe</th><th class="num">Batch weight</th><th class="num">Ingredients</th><th class="num">Batch cost</th><th class="num">Cost per pint</th></tr></thead>
+      <thead><tr><th>Recipe</th><th class="num">Batch weight</th><th class="num">Ingredients</th><th class="num">Cost per pint</th></tr></thead>
       <tbody>${list.map(r => `<tr class="clickable" onclick="openRecipe(${r.id})">
           <td><b>${esc(r.name)}</b>${r.notes ? `<br><span class="small muted">${esc(r.notes)}</span>` : ""}</td>
           <td class="num">${grams(r.total_grams)} g</td><td class="num">${r.line_count}</td>
-          <td class="num">${money(r.batch_cost)}${r.missing_costs ? ` <span class="badge b-amber" title="ingredients without a cost">${r.missing_costs} no cost</span>` : ""}</td>
-          <td class="num">${r.cost_per_pint != null ? money(r.cost_per_pint) : "—"}</td></tr>`).join("")
-        || `<tr><td colspan="5" class="empty">No recipes yet. Build your ingredient list first (Ingredients tab), then tap “+ New recipe”.</td></tr>`}</tbody>
+          <td class="num">${r.missing_costs ? `<span class="badge b-amber" title="ingredients without a cost">${r.missing_costs} no cost</span> ` : ""}${r.cost_per_pint != null ? money(r.cost_per_pint) : "—"}</td></tr>`).join("")
+        || `<tr><td colspan="4" class="empty">No recipes yet — tap “+ New recipe”.</td></tr>`}</tbody>
     </table></div></div>`;
 }
 function openRecipe(id) { S.recipeId = id; S.recipeEdit = false; S.recipeMult = 1; go("recipes"); }
@@ -4063,7 +4060,6 @@ async function viewIngredients() {
   const mats = S.items.filter(i => MATERIAL_CATEGORIES_JS.includes(i.category) && i.active);
   $("#view").innerHTML = `
     <div class="section-title"><h2 class="serif">Recipes</h2><button class="btn" onclick="addIngredientModal()">+ Add ingredient</button></div>
-    ${recipeTabs()}
     <div class="card"><div class="table-wrap"><table>
       <thead><tr><th>Brand</th><th>Product</th><th class="num">Cost/g</th><th>Last date purchased</th></tr></thead>
       <tbody>${ings.map(i => `<tr class="clickable" onclick="editIngredient(${i.id})">
