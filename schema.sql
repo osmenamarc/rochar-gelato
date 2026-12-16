@@ -1115,3 +1115,31 @@ BEGIN
   END IF;
   INSERT INTO app_secrets (key, value) VALUES ('recipe_vanilla_2026_12_16', now()::text);
 END $$;
+
+
+-- v33: new recipe "Matcha Gelato (More Salt)" (Marc, 16 Dec 2026) — exactly 500 g; prep / mix-ins / pre-churn temp
+-- copied from Matcha Gelato. Runs once.
+DO $$
+DECLARE rid INT; src INT; v RECORD; ing INT;
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_secrets WHERE key = 'recipe_matcha_more_salt_2026_12_16') THEN RETURN; END IF;
+  SELECT id INTO rid FROM batch_recipes WHERE lower(name) = 'matcha gelato (more salt)' ORDER BY id LIMIT 1;
+  SELECT id INTO src FROM batch_recipes WHERE lower(name) = 'matcha gelato' ORDER BY id LIMIT 1;
+  IF rid IS NULL THEN
+    INSERT INTO batch_recipes (name, notes, prechurn_temp, prep_notes)
+    SELECT 'Matcha Gelato (More Salt)', COALESCE(s.notes, ''), s.prechurn_temp, COALESCE(s.prep_notes, '')
+      FROM (SELECT 1) one LEFT JOIN batch_recipes s ON s.id = src
+    RETURNING id INTO rid;
+    INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage, note)
+    SELECT rid, ingredient_id, grams, position, stage, note FROM batch_recipe_lines WHERE recipe_id = src AND stage IN ('prep', 'mixins');
+  END IF;
+  DELETE FROM batch_recipe_lines WHERE recipe_id = rid AND stage IN ('initial', 'prechurn');
+  FOR v IN SELECT * FROM (VALUES (1,'water',224.73),(2,'milk powder',44.74),(3,'whipping cream',109.20),(4,'sucrose',35.18),
+      (5,'dextrose',32.16),(6,'maltodextrin 10 de',32.06),(7,'inulin',5.98),(8,'base6',2.50),(9,'matcha',13.00),(10,'salt',0.45)) AS t(pos, n, g) LOOP
+    SELECT id INTO ing FROM recipe_ingredients WHERE lower(name) = v.n;
+    IF ing IS NOT NULL THEN
+      INSERT INTO batch_recipe_lines (recipe_id, ingredient_id, grams, position, stage) VALUES (rid, ing, v.g, v.pos, 'initial');
+    END IF;
+  END LOOP;
+  INSERT INTO app_secrets (key, value) VALUES ('recipe_matcha_more_salt_2026_12_16', now()::text);
+END $$;
